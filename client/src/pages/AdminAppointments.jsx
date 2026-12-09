@@ -68,6 +68,16 @@ function statusClass(status) {
     return "bg-amber-100 text-amber-900"
 }
 
+function isClosedAppointment(appointment) {
+    return ["Declined", "Cancelled", "Rejected"].includes(appointment.status)
+}
+
+function getServiceProgress(appointment) {
+    return isClosedAppointment(appointment)
+        ? "Not applicable"
+        : appointment.service_status || "Pending"
+}
+
 function AdminAppointments() {
     const [appointments, setAppointments] = useState([])
     const [search, setSearch] = useState("")
@@ -402,7 +412,7 @@ function AdminAppointments() {
 
                 const matchesService =
                     serviceFilter === "All" ||
-                    (item.service_status || "Pending") === serviceFilter
+                    getServiceProgress(item) === serviceFilter
 
                 return matchesSearch && matchesStatus && matchesService
             },
@@ -890,6 +900,7 @@ function AdminAppointments() {
                                 <option value="Pending">Service pending</option>
                                 <option value="In Progress">In progress</option>
                                 <option value="Completed">Service completed</option>
+                                <option value="Not applicable">Not applicable</option>
                             </select>
                         </label>
                     </div>
@@ -1070,13 +1081,15 @@ function AdminAppointments() {
 
                                                 <td className="px-5 py-4 align-middle">
                                                     <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
-                                                        appointment.service_status === "Completed"
+                                                        isClosedAppointment(appointment)
+                                                            ? "bg-gray-100 text-gray-600"
+                                                            : appointment.service_status === "Completed"
                                                             ? "bg-green-100 text-green-800"
                                                             : appointment.service_status === "In Progress"
                                                               ? "bg-blue-100 text-blue-800"
                                                               : "bg-amber-100 text-amber-900"
                                                     }`}>
-                                                        {appointment.service_status || "Pending"}
+                                                        {getServiceProgress(appointment)}
                                                     </span>
                                                 </td>
 
@@ -1095,6 +1108,9 @@ function AdminAppointments() {
                                                 </td>
 
                                                 <td className="px-5 py-4 align-middle">
+                                                    {isClosedAppointment(appointment) ? (
+                                                        <span className="whitespace-nowrap text-xs text-gray-500">Booking closed</span>
+                                                    ) : (
                                                     <div className="flex items-center gap-2">
                                                         <button
                                                             type="button"
@@ -1149,6 +1165,7 @@ function AdminAppointments() {
                                                             {appointment.service_status === "Completed" ? "Completed" : "Mark Completed"}
                                                         </button>
                                                     </div>
+                                                    )}
                                                 </td>
                                             </tr>
                                         )
