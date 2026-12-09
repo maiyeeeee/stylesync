@@ -1,4 +1,5 @@
 const crypto = require("crypto")
+const { Resend } = require("resend")
 
 
 
@@ -203,6 +204,50 @@ function validEmail(value) {
 }
 
 
+
+async function sendPaymentRejectionEmail(appointment, note) {
+    try {
+        const to = String(appointment.email || "").trim()
+        const apiKey = String(process.env.RESEND_API_KEY || "").trim()
+        const from = String(process.env.RESEND_FROM || "").trim()
+        if (!validEmail(to) || !apiKey || !from) {
+            console.error("Payment rejection email: missing recipient or configuration")
+            return false
+        }
+        const rawDate = appointment.appointment_date
+        const date = rawDate instanceof Date
+            ? new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(rawDate)
+            : String(rawDate || "").slice(0, 10)
+        const time = String(appointment.appointment_time || "").slice(0, 5)
+        const text = [
+            `Hi ${appointment.customer_name},`,
+            "",
+            "We were unable to verify your booking deposit.",
+            `Service: ${appointment.service}`,
+            `Appointment: ${date} at ${time}`,
+            `Reason: ${note}`,
+            "",
+            "Your reservation has been cancelled and your reserved slot has been released.",
+            "If you already transferred money, please contact the salon with your payment receipt before paying again.",
+            "",
+            "Dahling's Escape Salon & Spa",
+        ].join("\n")
+        const result = await new Resend(apiKey).emails.send({
+            from, to: [to],
+            subject: "Your Dahling’s Escape booking payment was rejected",
+            text,
+        })
+        if (result.error) {
+            console.error("Payment rejection email failed:", result.error.name, result.error.message)
+            return false
+        }
+        console.log("Payment rejection email sent:", result.data?.id)
+        return true
+    } catch (err) {
+        console.error("Payment rejection email failed:", err.name, err.message)
+        return false
+    }
+}
 
 async function tx(fn) {
 
@@ -2892,6 +2937,8 @@ module.exports =
 
 
 
+                    let rejectedAppointment = null
+
                     try {
 
                         await tx(
@@ -3190,6 +3237,7 @@ module.exports =
 
                                     )
 
+                                    rejectedAppointment = appointment
                                 }
 
                             },
@@ -3224,7 +3272,12 @@ module.exports =
 
 
 
+                    const emailSent = action === "reject"
+                        ? await sendPaymentRejectionEmail(rejectedAppointment, note)
+                        : null
+
                     res.json({
+                        email_sent: emailSent,
 
                         message:
 
@@ -3234,7 +3287,9 @@ module.exports =
 
                                 ? "Payment verified. Booking is now pending appointment approval."
 
-                                : "Payment rejected and slot released.",
+                                : emailSent
+                                    ? "Payment rejected and slot released. Customer email sent."
+                                    : "Payment rejected and slot released. Customer email could not be sent.",
 
                     })
 
