@@ -526,13 +526,8 @@ router.get("/checkout-appointments", async (req, res) => {
 
                 ON d.appointment_id = a.id
 
-            WHERE a.status IN (
-
-                'Approved',
-
-                'Completed'
-
-            )
+          WHERE a.status = 'Approved'
+AND a.service_status = 'Completed'
 
             AND NOT EXISTS (
 
@@ -1501,24 +1496,14 @@ router.post("/", async (req, res) => {
                 appointments[0]
 
             if (
-
-                !["Approved", "Completed"].includes(
-
-                    appointment.status
-
-                )
-
-            ) {
-
-                throw problem(
-
-                    "Only approved or completed appointments can be checked out.",
-
-                    409
-
-                )
-
-            }
+    appointment.status !== "Approved" ||
+    appointment.service_status !== "Completed"
+) {
+    throw problem(
+        "Only approved appointments with completed services can be checked out.",
+        409
+    )
+}
 
             // Prevent duplicate checkout.
 

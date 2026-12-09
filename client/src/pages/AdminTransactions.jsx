@@ -2921,6 +2921,8 @@ setReceipt(null)
                                 type="submit"
                                 disabled={
                                     disabled ||
+                                    (booked && !appointment) ||
+                                    (booked && !navigator.onLine) ||
                                     (posTab === "emergency" && !emergencySale) ||
                                     Boolean(emergencySale && (emergencyChecking || emergencyCheck || !emergencyConfirmed || (emergencySale.payload?.status === "Paid" ? (!emergencyPaidAcknowledged || !emergencyCollected || toCents(emergencyCollected) !== netCents) : (!emergencyPendingPaid || !emergencyCollected || toCents(emergencyCollected) !== netCents)))) ||
                                     Boolean(unresolved) ||
