@@ -209,14 +209,14 @@ async function sendPaymentRejectionEmail(appointment, note) {
     try {
         const to = String(appointment.email || "").trim()
         const apiKey = String(process.env.RESEND_API_KEY || "").trim()
-        const from = String(process.env.RESEND_FROM || "").trim()
+        const from = String(process.env.RESEND_FROM || "StyleSync <onboarding@resend.dev>").trim()
         if (!validEmail(to) || !apiKey || !from) {
             console.error("Payment rejection email: missing recipient or configuration")
             return false
         }
         const rawDate = appointment.appointment_date
         const date = rawDate instanceof Date
-            ? new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(rawDate)
+            ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", year: "numeric", month: "long", day: "numeric" }).format(rawDate)
             : String(rawDate || "").slice(0, 10)
         const time = String(appointment.appointment_time || "").slice(0, 5)
         const text = [
@@ -237,8 +237,8 @@ async function sendPaymentRejectionEmail(appointment, note) {
             subject: "Your Dahling’s Escape booking payment was rejected",
             text,
         })
-        if (result.error) {
-            console.error("Payment rejection email failed:", result.error.name, result.error.message)
+        if (result?.error || !result?.data?.id) {
+            console.error("Payment rejection email failed:", result?.error?.name, result?.error?.message, result?.error?.statusCode)
             return false
         }
         console.log("Payment rejection email sent:", result.data?.id)

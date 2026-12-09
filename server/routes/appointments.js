@@ -232,6 +232,9 @@ async function sendAppointmentStatusEmail({
             formatTimeForEmail(
                 suggestedTime,
             )
+        subject = suggestedDateText && suggestedTimeText
+            ? "Your Dahling’s Escape appointment: suggested new schedule"
+            : "Your Dahling’s Escape appointment was declined"
         const lines = [
             `Hi ${customerName},`,
             "",
@@ -252,7 +255,9 @@ async function sendAppointmentStatusEmail({
         ) {
             lines.push(
                 "",
-                `Suggested alternative: ${suggestedDateText} at ${suggestedTimeText}`,
+                `Suggested new date: ${suggestedDateText}`,
+                `Suggested new time: ${suggestedTimeText} (Philippine time)`,
+                "This alternative is not yet reserved or confirmed. Please check availability and book the new schedule. If you already paid a deposit, contact the salon before paying again.",
             )
         }
         lines.push(
