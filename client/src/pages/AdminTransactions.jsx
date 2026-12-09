@@ -1910,11 +1910,14 @@ function AdminTransactions() {
                 setEmergencyCheck(`Reconciled with verified server transaction #${result.id}.`)
                 window.history.replaceState(null, "", window.location.pathname)
             }
-            retry.current = null
-            setForm(freshForm())
-            setLoyalty(null)
-            setRewardLookup(null)
-            setReceipt(null)
+           retry.current = null
+setForm({
+    ...freshForm(),
+    mode: posTab === "appointment" ? "Appointment" : "Walk-in",
+})
+setLoyalty(null)
+setRewardLookup(null)
+setReceipt(null)
 
             setMessage(
                 result.reward_status === "redeemed"
