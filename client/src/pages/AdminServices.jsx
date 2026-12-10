@@ -1,3 +1,4 @@
+import { useConfirm } from "../components/ConfirmModal"
 import ServicePromotions from "../components/ServicePromotions";
 
 import {
@@ -193,6 +194,7 @@ async function request(
 }
 
 function AdminServices() {
+    const confirmAction = useConfirm()
     const [
         services,
         setServices,
@@ -796,7 +798,7 @@ function AdminServices() {
         )
     }
 
-    function deleteService(item) {
+    async function deleteService(item) {
         if (
             blocked ||
             lock.current
@@ -809,9 +811,7 @@ function AdminServices() {
             item.name
 
         const confirmed =
-            window.confirm(
-                `Delete "${serviceName}"? You can mark it Unavailable through Edit instead.`,
-            )
+            await confirmAction(`Delete "${serviceName}"? You can mark it Unavailable through Edit instead.`, "delete")
 
         if (!confirmed) return
 

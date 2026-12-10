@@ -1,3 +1,4 @@
+import { useConfirm } from "../components/ConfirmModal"
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API_URL, apiFetch } from "../lib/sessionApi";
@@ -131,6 +132,7 @@ const movementBadgeClass = (type) =>
     : "bg-amber-50 text-amber-700 ring-amber-100";
 
 function AdminInventory() {
+    const confirmAction = useConfirm()
   const [products, setProducts] = useState([]);
   const [movements, setMovements] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -352,7 +354,7 @@ function AdminInventory() {
   async function deleteProduct(product) {
     if (!canManage || busy) return;
 
-    if (!window.confirm(`Delete "${product.name}"?`)) {
+    if (!await confirmAction(`Delete "${product.name}"?`, "delete")) {
       return;
     }
 
@@ -498,9 +500,7 @@ function AdminInventory() {
     }
 
     if (
-      !window.confirm(
-        `Delete inventory category "${category.name}"?`
-      )
+      !await confirmAction(`Delete inventory category "${category.name}"?`, "delete")
     ) {
       return;
     }

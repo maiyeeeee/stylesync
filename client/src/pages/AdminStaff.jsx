@@ -1,3 +1,4 @@
+import { useConfirm } from "../components/ConfirmModal"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { API_URL, apiFetch } from "../lib/sessionApi"
@@ -180,6 +181,7 @@ async function request(path, options = {}) {
 }
 
 function AdminStaff() {
+    const confirmAction = useConfirm()
   const [staff, setStaff] = useState([])
   const [services, setServices] = useState([])
 
@@ -549,9 +551,7 @@ function AdminStaff() {
 
   async function archiveStaff(member) {
     if (
-      !window.confirm(
-        `Deactivate ${member.name}? Existing appointment records will remain.`,
-      )
+      !await confirmAction(`Deactivate ${member.name}? Existing appointment records will remain.`, "deactivate")
     ) {
       return
     }
@@ -659,9 +659,7 @@ function AdminStaff() {
 
   async function removeLeave(unavailability) {
     if (
-      !window.confirm(
-        "Remove this unavailable period from the staff schedule?",
-      )
+      !await confirmAction("Remove this unavailable period from the staff schedule?", "remove")
     ) {
       return
     }

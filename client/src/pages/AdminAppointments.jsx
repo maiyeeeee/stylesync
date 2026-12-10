@@ -1,3 +1,4 @@
+import { useConfirm } from "../components/ConfirmModal"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { API_URL, apiFetch } from "../lib/sessionApi"
@@ -79,6 +80,7 @@ function getServiceProgress(appointment) {
 }
 
 function AdminAppointments() {
+    const confirmAction = useConfirm()
     const [appointments, setAppointments] = useState([])
     const [search, setSearch] = useState("")
     const [statusFilter, setStatusFilter] = useState("All")
@@ -1155,8 +1157,8 @@ function AdminAppointments() {
                                                                 appointment.service_status === "Completed"
                                                             }
                                                             title={!appointment.staff_id ? "Assign a staff member before completing the service" : undefined}
-                                                            onClick={() => {
-                                                                if (window.confirm(`Mark service for ${appointment.customer_name} as completed? This cannot be undone here.`)) {
+                                                            onClick={async () => {
+                                                                if (await confirmAction(`Mark service for ${appointment.customer_name} as completed? This cannot be undone here.`, "complete")) {
                                                                     updateServiceStatus(id, "Completed")
                                                                 }
                                                             }}

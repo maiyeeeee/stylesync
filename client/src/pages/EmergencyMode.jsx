@@ -1,3 +1,4 @@
+import { useConfirm } from "../components/ConfirmModal"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { API_URL, apiFetch } from "../lib/sessionApi"
@@ -140,6 +141,7 @@ function RecordDetails({ record }) {
 }
 
 function EmergencyMode() {
+    const confirmAction = useConfirm()
     const [recordType, setRecordType] =
         useState("appointment")
 
@@ -831,9 +833,7 @@ const loadSharedSales = useCallback(async () => {
         }
 
         if (
-            !window.confirm(
-                "Clear synced copies from this device? Unsynced records will be kept.",
-            )
+            !await confirmAction("Clear synced copies from this device? Unsynced records will be kept.", "clear")
         ) {
             return
         }

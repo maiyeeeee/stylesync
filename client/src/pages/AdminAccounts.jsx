@@ -1,3 +1,4 @@
+import { useConfirm } from "../components/ConfirmModal"
 import { useCallback, useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { API_URL, apiFetch, readSession } from "../lib/sessionApi"
@@ -19,6 +20,7 @@ function EmailVerification({ user }) {
 }
 
 export default function AdminAccounts() {
+    const confirmAction = useConfirm()
     const [currentUser, setCurrentUser] = useState(null)
     const [users, setUsers] = useState([])
     const [invitations, setInvitations] = useState([])
@@ -111,23 +113,23 @@ export default function AdminAccounts() {
         setInvitePassword("")
     }
 
-    function approval(user, decision) {
+    async function approval(user, decision) {
         const action = decision === "approve" ? "Approve" : "Reject"
 
-        if (!window.confirm(`${action} the staff registration for ${user.username}?`)) {
+        if (!await confirmAction(`${action} the staff registration for ${user.username}?`, decision === "approve" ? "approve" : "reject")) {
             return
         }
 
         return mutate(`/users/${user.user_id}/approval`, json("PATCH", { decision }))
     }
 
-    function remove(user) {
+    async function remove(user) {
         const warning =
             user.role === "owner"
                 ? "Only remove an old/testing owner after the real owner has signed in successfully. "
                 : ""
 
-        if (!window.confirm(`${warning}Permanently delete account ${user.username}?`)) {
+        if (!await confirmAction(`${warning}Permanently delete account ${user.username}?`, "delete")) {
             return
         }
 
@@ -136,8 +138,8 @@ export default function AdminAccounts() {
         })
     }
 
-    function revoke(invitation) {
-        if (!window.confirm(`Revoke the owner invitation for ${invitation.email}?`)) {
+    async function revoke(invitation) {
+        if (!await confirmAction(`Revoke the owner invitation for ${invitation.email}?`, "revoke")) {
             return
         }
 

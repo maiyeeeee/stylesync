@@ -1,3 +1,4 @@
+import { useConfirm } from "../components/ConfirmModal"
 
 import { useCallback, useEffect, useState } from "react"
 import { API_URL, apiFetch } from "../lib/sessionApi"
@@ -49,6 +50,7 @@ async function request(path, options) {
 }
 
 export default function AdminCustomers() {
+    const confirmAction = useConfirm()
   const [search, setSearch] = useState("")
   const [customers, setCustomers] = useState([])
   const [selectedId, setSelectedId] = useState(null)
@@ -298,9 +300,7 @@ export default function AdminCustomers() {
       return
     }
 
-    const confirmed = window.confirm(
-      "Revoke this loyalty reward? It will no longer be available for checkout."
-    )
+    const confirmed = await confirmAction("Revoke this loyalty reward? It will no longer be available for checkout.", "revoke")
 
     if (!confirmed) {
       return
