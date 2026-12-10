@@ -129,6 +129,7 @@ async function issueReset(
             ![
                 "owner",
                 "admin",
+                "user",
             ].includes(
                 user.role,
             )
@@ -522,6 +523,7 @@ router.post(
                 ![
                     "owner",
                     "admin",
+                    "user",
                 ].includes(
                     user.role,
                 ) ||
