@@ -3,6 +3,18 @@ const bcrypt = require("bcrypt")
 const crypto = require("node:crypto")
 const { rateLimit } = require("express-rate-limit")
 const db = require("../db")
+const {
+    OTP_EXPIRY_MINUTES,
+    OTP_RESEND_SECONDS,
+    OTP_MAX_ATTEMPTS,
+    normalizeEmail,
+    generateOtp,
+    generateChallengeId,
+    hashOtp,
+    hashValue,
+    matchesOtp,
+    sendRegistrationOtp,
+} = require("../utils/registrationOtp")
 
 const router = express.Router()
 const database = db.promise()
@@ -31,7 +43,220 @@ const signupLimiter = rateLimit({
         error: "Too many registration attempts. Please try again later.",
     },
 })
+const registrationOtpLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        error: "Too many verification requests. Please try again later.",
+    },
+})
 
+router.post(
+    "/registration-otp",
+    registrationOtpLimiter,
+    async (req, res, next) => {
+        try {
+            const body = req.body || {}
+            const email = normalizeEmail(body.email)
+            const purpose = body.purpose
+
+            if (
+                !email ||
+                email.length > 254 ||
+                !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+            ) {
+                throw problem("Enter a valid email address.")
+            }
+
+            if (!["staff", "owner"].includes(purpose)) {
+                throw problem("Invalid registration type.")
+            }
+
+            if (!req.sessionID || !req.session?.csrfToken) {
+                throw problem(
+                    "Your session expired. Refresh and try again.",
+                    403
+                )
+            }
+
+            const sessionHash = hashValue(req.sessionID)
+            let invitationHash = null
+
+            if (purpose === "owner") {
+                const token = body.token
+
+                if (
+                    typeof token !== "string" ||
+                    !/^[a-f0-9]{64}$/.test(token)
+                ) {
+                    throw problem(
+                        "A valid owner invitation is required."
+                    )
+                }
+
+                invitationHash = hashValue(token)
+
+                const [invitations] = await database.query(
+                    `SELECT i.invitation_id
+                     FROM owner_invitations i
+                     INNER JOIN users u
+                         ON u.user_id = i.invited_by
+                     WHERE i.token_hash = ?
+                       AND LOWER(TRIM(i.email)) = ?
+                       AND i.used_at IS NULL
+                       AND i.revoked_at IS NULL
+                       AND i.expires_at > UTC_TIMESTAMP()
+                       AND u.role = 'owner'
+                       AND u.account_status = 'Active'
+                     LIMIT 1`,
+                    [invitationHash, email]
+                )
+
+                if (!invitations.length) {
+                    throw problem(
+                        "The invitation is invalid, expired, already used, or belongs to another email."
+                    )
+                }
+            }
+
+            const [existing] = await database.query(
+                `SELECT user_id
+                 FROM users
+                 WHERE LOWER(TRIM(email)) = ?
+                    OR LOWER(TRIM(username)) = ?
+                 LIMIT 1`,
+                [email, email]
+            )
+
+            if (existing.length) {
+                throw problem(
+                    "That email is already registered.",
+                    409
+                )
+            }
+
+            const otp = generateOtp()
+            const challengeId = generateChallengeId()
+            const otpHash = hashOtp(challengeId, otp)
+
+            await transaction(async (connection) => {
+                // Serialize issuance for the same normalized email across instances.
+                await connection.query(
+                    `INSERT INTO registration_otp_guards (email, touched_at)
+                     VALUES (?, UTC_TIMESTAMP())
+                     ON DUPLICATE KEY UPDATE touched_at = UTC_TIMESTAMP()`,
+                    [email]
+                )
+
+                const [recent] = await connection.query(
+                    `SELECT otp_id
+                     FROM registration_otps
+                     WHERE email = ?
+                       AND created_at >
+                           DATE_SUB(
+                               UTC_TIMESTAMP(),
+                               INTERVAL ? SECOND
+                           )
+                     LIMIT 1`,
+                    [email, OTP_RESEND_SECONDS]
+                )
+
+                if (recent.length) {
+                    throw problem(
+                        "Please wait 60 seconds before requesting another code.",
+                        429
+                    )
+                }
+
+                const [counts] = await connection.query(
+                    `SELECT COUNT(*) AS total
+                     FROM registration_otps
+                     WHERE email = ?
+                       AND created_at >
+                           DATE_SUB(
+                               UTC_TIMESTAMP(),
+                               INTERVAL 1 HOUR
+                           )`,
+                    [email]
+                )
+
+                if (Number(counts[0].total) >= 5) {
+                    throw problem(
+                        "Too many codes requested for this email. Please try again later.",
+                        429
+                    )
+                }
+
+                await connection.query(
+                    `UPDATE registration_otps
+                     SET used_at = UTC_TIMESTAMP()
+                     WHERE email = ?
+                       AND purpose = ?
+                       AND session_hash = ?
+                       AND used_at IS NULL`,
+                    [email, purpose, sessionHash]
+                )
+
+                await connection.query(
+                    `INSERT INTO registration_otps (
+                        challenge_id,
+                        email,
+                        purpose,
+                        session_hash,
+                        invitation_hash,
+                        otp_hash,
+                        created_at,
+                        expires_at
+                    )
+                    VALUES (
+                        ?, ?, ?, ?, ?, ?,
+                        UTC_TIMESTAMP(),
+                        DATE_ADD(
+                            UTC_TIMESTAMP(),
+                            INTERVAL ? MINUTE
+                        )
+                    )`,
+                    [
+                        challengeId,
+                        email,
+                        purpose,
+                        sessionHash,
+                        invitationHash,
+                        otpHash,
+                        OTP_EXPIRY_MINUTES,
+                    ]
+                )
+            })
+
+            try {
+                await sendRegistrationOtp(email, otp)
+            } catch (error) {
+                await database.query(
+                    `UPDATE registration_otps
+                     SET used_at = UTC_TIMESTAMP()
+                     WHERE challenge_id = ?`,
+                    [challengeId]
+                )
+
+                throw problem(
+                    "Unable to send verification email. Please try again later.",
+                    503
+                )
+            }
+
+            return res.status(201).json({
+                message: "Verification code sent to your email.",
+                challengeId,
+                expiresInSeconds: OTP_EXPIRY_MINUTES * 60,
+                resendAfterSeconds: OTP_RESEND_SECONDS,
+            })
+        } catch (error) {
+            registrationError(error, res, next)
+        }
+    }
+)
 function requireOwner(req, res, next) {
     return req.app.locals.auth.requireOwner(req, res, next)
 }
@@ -127,6 +352,86 @@ router.post("/login", loginLimiter, async (req, res, next) => {
         next(error)
     }
 })
+async function consumeRegistrationOtp(
+    connection,
+    req,
+    email,
+    purpose,
+    invitationHash = null
+) {
+    const { challengeId, otp } = req.body || {}
+
+    if (
+        typeof challengeId !== "string" ||
+        !/^[a-f0-9]{64}$/.test(challengeId) ||
+        typeof otp !== "string" ||
+        !/^\d{6}$/.test(otp)
+    ) {
+        throw problem(
+            "Please enter the 6-digit email verification code."
+        )
+    }
+
+    if (!req.sessionID) {
+        throw problem("Your session expired. Request a new code.", 403)
+    }
+
+    const sessionHash = hashValue(req.sessionID)
+
+    const [rows] = await connection.query(
+        `SELECT otp_id, otp_hash, attempts,
+                used_at, invitation_hash,
+                expires_at <= UTC_TIMESTAMP() AS expired
+         FROM registration_otps
+         WHERE challenge_id = ?
+           AND email = ?
+           AND purpose = ?
+           AND session_hash = ?
+         FOR UPDATE`,
+        [challengeId, email, purpose, sessionHash]
+    )
+
+    const record = rows[0]
+
+    if (
+        !record ||
+        record.used_at ||
+        Number(record.expired) ||
+        record.invitation_hash !== invitationHash
+    ) {
+        throw problem(
+            "Verification code is invalid or expired. Request a new code."
+        )
+    }
+
+    if (Number(record.attempts) >= OTP_MAX_ATTEMPTS) {
+        throw problem(
+            "Too many incorrect attempts. Request a new code.",
+            429
+        )
+    }
+
+    if (!matchesOtp(challengeId, otp, record.otp_hash)) {
+        await connection.query(
+            `UPDATE registration_otps
+             SET attempts = attempts + 1
+             WHERE otp_id = ?`,
+            [record.otp_id]
+        )
+
+        return false
+    }
+
+    await connection.query(
+        `UPDATE registration_otps
+         SET used_at = UTC_TIMESTAMP()
+         WHERE otp_id = ?
+           AND used_at IS NULL`,
+        [record.otp_id]
+    )
+
+    return true
+}
 
 // SHARED ACCOUNT CREATION
 async function createAccount(req, res, next, managedByOwner) {
@@ -198,12 +503,26 @@ async function createAccount(req, res, next, managedByOwner) {
 
         const passwordHash = await bcrypt.hash(password, 12)
 
-        const [result] = await database.query(
-            `INSERT INTO users
-         (username, email, password, role, account_status)
-       VALUES (?, ?, ?, ?, ?)`,
-            [username, normalizedEmail, passwordHash, role, accountStatus],
-        )
+        const result = await transaction(async (connection) => {
+            if (!managedByOwner) {
+                const verified = await consumeRegistrationOtp(
+                    connection, req, normalizedEmail, "staff"
+                )
+                if (!verified) return null
+            }
+
+            const [insertResult] = await connection.query(
+                `INSERT INTO users
+                 (username, email, password, role, account_status, email_verified_at)
+                 VALUES (?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN UTC_TIMESTAMP() ELSE NULL END)`,
+                [username, normalizedEmail, passwordHash, role, accountStatus, managedByOwner ? 0 : 1]
+            )
+            return insertResult
+        })
+
+        if (!result) {
+            return res.status(400).json({ error: "Incorrect verification code. Please try again." })
+        }
 
         return res.status(201).json({
             message: managedByOwner
@@ -212,13 +531,7 @@ async function createAccount(req, res, next, managedByOwner) {
             user_id: result.insertId,
         })
     } catch (error) {
-        if (error.code === "ER_DUP_ENTRY") {
-            return res.status(409).json({
-                error: "That username or email is already registered.",
-            })
-        }
-
-        next(error)
+        registrationError(error, res, next)
     }
 }
 
@@ -236,7 +549,7 @@ router.post("/register", requireOwner, (req, res, next) => {
 router.get("/users", requireOwner, async (req, res, next) => {
     try {
         const [users] = await database.query(
-            `SELECT user_id, username, email, role, account_status, created_at
+            `SELECT user_id, username, email, role, account_status, created_at, email_verified_at
        FROM users
        ORDER BY created_at DESC`,
         )
@@ -548,11 +861,16 @@ router.post("/owner-registration", signupLimiter, async (req, res, next) => {
                 throw problem("That username or email is already registered.", 409)
             }
 
+            const verified = await consumeRegistrationOtp(
+                connection, req, email, "owner", tokenHash
+            )
+            if (!verified) return null
+
             const [result] = await connection.query(
                 `INSERT INTO users
-             (username, email, password, role, account_status)
-           VALUES (?, ?, ?, 'owner', 'Active')`,
-                [username, email, passwordHash],
+                 (username, email, password, role, account_status, email_verified_at)
+                 VALUES (?, ?, ?, 'owner', 'Active', UTC_TIMESTAMP())`,
+                [username, email, passwordHash]
             )
 
             await connection.query(
@@ -564,6 +882,10 @@ router.post("/owner-registration", signupLimiter, async (req, res, next) => {
 
             return result.insertId
         })
+
+        if (userId === null) {
+            return res.status(400).json({ error: "Incorrect verification code. Please try again." })
+        }
 
         // Registration does not automatically log in the new owner.
         res.status(201).json({

@@ -7,6 +7,17 @@ const inputClass = "border border-gray-300 rounded-xl px-4 py-3 w-full"
 const primaryClass =
     "bg-purple-700 hover:bg-purple-800 text-white px-5 py-3 rounded-xl font-semibold disabled:opacity-50"
 
+function EmailVerification({ user }) {
+    const verified = Boolean(user.email && user.email_verified_at)
+    return (
+        <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
+            verified ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-600"
+        }`}>
+            {verified ? "Verified" : user.email ? "Not verified" : "No email"}
+        </span>
+    )
+}
+
 export default function AdminAccounts() {
     const [currentUser, setCurrentUser] = useState(null)
     const [users, setUsers] = useState([])
@@ -241,6 +252,7 @@ export default function AdminAccounts() {
                                 <div>
                                     <strong>{user.username}</strong>
                                     <p className="text-sm text-gray-600">{user.email}</p>
+                                    <div className="mt-1"><EmailVerification user={user} /></div>
                                 </div>
 
                                 <div className="flex gap-2">
@@ -389,6 +401,7 @@ export default function AdminAccounts() {
                             <tr className="border-b">
                                 <th className="py-3">Username</th>
                                 <th>Email</th>
+                                <th>Email verification</th>
                                 <th>Role</th>
                                 <th>Status</th>
                                 <th>Created At</th>
@@ -407,6 +420,7 @@ export default function AdminAccounts() {
                                     </td>
 
                                     <td>{user.email || "—"}</td>
+                                    <td className="py-2"><EmailVerification user={user} /></td>
                                     <td>{user.role}</td>
                                     <td>{user.account_status}</td>
                                     <td>{date(user.created_at)}</td>

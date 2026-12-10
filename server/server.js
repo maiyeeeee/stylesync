@@ -318,6 +318,7 @@ const publicAuthPaths = new Set([
     "/auth/owner-registration",
     "/auth/forgot-password",
     "/auth/reset-password",
+    "/auth/registration-otp",
 ])
 
 api.use((req, res, next) => {
