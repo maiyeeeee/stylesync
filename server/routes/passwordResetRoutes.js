@@ -244,18 +244,15 @@ async function issueReset(
                 ],
 
                 subject:
-                    "Reset your StyleSync password",
+                    "Reset your password | Dahling’s Escape",
 
                 text:
-                    "A password reset was requested for your StyleSync account.\n\n" +
-
-                    `Open this private link:\n${link}\n\n` +
-
-                    "The link expires in 30 minutes and works once. " +
-
-                    "If you did not request this, ignore this email. " +
-
-                    "Your password has not changed.",
+                    "Dahling’s Escape Salon & Spa\n\n" +
+                    "We received a request to reset your account password.\n\n" +
+                    `To securely reset your password, open this private link:\n${link}\n\n` +
+                    "This link expires in 30 minutes and can only be used once.\n\n" +
+                    "If you did not request a password reset, you may safely ignore this email. Your password remains unchanged.\n\n" +
+                    "Warm regards,\nDahling’s Escape Salon & Spa",
             })
 
         if (
