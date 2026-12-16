@@ -235,7 +235,11 @@ async function listQualifiedScheduledStaff(
     return rows
 }
 
-async function staffHasConflict(
+async function staffHasConflict(connection, options) {
+    return Boolean(await conflictReason(connection, options))
+}
+
+async function conflictReason(
     connection,
     {
         staffId,
@@ -272,7 +276,7 @@ async function staffHasConflict(
     )
 
     if (unavailable.length) {
-        return true
+        return "Unavailable"
     }
 
     const params = [
@@ -339,7 +343,50 @@ async function staffHasConflict(
         params,
     )
 
-    return appointments.length > 0
+    if (appointments.length) return "Occupied"
+    const [walkins] = await connection.query(
+        `SELECT assignment_id FROM walkin_staff_assignments
+         WHERE staff_id = ? AND service_date = ?
+           AND start_time < ? AND end_time > ?
+         LIMIT 1 ${lockRows ? "FOR UPDATE" : ""}`,
+        [staffId, appointmentDate, endTime, startTime],
+    )
+    return walkins.length ? "Occupied" : null
+}
+
+// Balance active bookings on the requested date. Break ties by oldest
+// last booking ID across dates so the first slot doesn't reset to A daily.
+async function rankStaff(connection, candidates, date) {
+    if (candidates.length < 2) return candidates
+    const ids = candidates.map(s => s.staff_id)
+    const [rows] = await connection.query(
+        `SELECT a.staff_id, SUM(CASE WHEN a.appointment_date = ? THEN 1 ELSE 0 END) AS workload,
+                MAX(a.id) AS latest
+         FROM appointments a LEFT JOIN booking_deposits bd ON bd.appointment_id = a.id
+         WHERE a.staff_id IN (${ids.map(() => "?").join(",")})
+           AND a.status NOT IN (
+                'Declined',
+                'Cancelled',
+                'Rejected'
+           )
+           AND (
+                bd.deposit_id IS NULL
+                OR bd.payment_status IN (
+                    'Awaiting Verification',
+                    'Verified'
+                )
+                OR (
+                    bd.payment_status = 'Awaiting Payment'
+                    AND bd.expires_at > UTC_TIMESTAMP()
+                )
+           )
+           GROUP BY a.staff_id`, [date, ...ids])
+    const stats = new Map(rows.map(r => [String(r.staff_id), r]))
+    return [...candidates].sort((a,b) => {
+        const x = stats.get(String(a.staff_id)), y = stats.get(String(b.staff_id))
+        return (x?.workload || 0) - (y?.workload || 0) ||
+               (x?.latest || 0) - (y?.latest || 0) || a.staff_id - b.staff_id
+    })
 }
 
 async function getAvailableStaff(
@@ -476,10 +523,9 @@ async function reserveAvailableStaff(
             options,
         )
 
-    for (
-        const candidate
-        of availability.available
-    ) {
+    const ranked = options.preferredStaffId ? availability.available :
+        await rankStaff(connection, availability.available, options.appointmentDate)
+    for (const candidate of ranked) {
         await connection.query(
             `SELECT staff_id
              FROM staff
@@ -547,7 +593,7 @@ module.exports = {
   getAvailableStaff,
   getDailyLimitStatus,
   listQualifiedScheduledStaff,
-  staffHasConflict,
+  staffHasConflict, conflictReason, rankStaff,
   reserveAvailableStaff,
   resolveService,
 };

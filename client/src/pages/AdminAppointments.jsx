@@ -5,6 +5,68 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import { API_URL, apiFetch } from "../lib/sessionApi"
 
+function StaffPicker({ id, close, save, busy }) {
+    const ref = useRef(null)
+    const [slot, setSlot] = useState(null)
+    const [error, setError] = useState("")
+    const [selected, select] = useState("")
+    const [revision, refresh] = useState(0)
+    useEffect(() => {
+        const dialog = ref.current
+        dialog.showModal()
+        return () => dialog.close()
+    }, [])
+    useEffect(() => {
+        let live = true
+        select("")
+        setSlot(null)
+        setError("")
+        apiFetch(`${API_URL}/appointments/${id}/staff-options`, {cache:"no-store"})
+            .then(async response => {
+                const data = await response.json()
+                if (!response.ok) throw new Error(data.error || "Check availability again.")
+                if (live) setSlot(data)
+            }).catch(e => { if (live) setError(e.message) })
+        return () => { live = false }
+    }, [id,revision])
+    return <dialog ref={ref} aria-label="Change staff" onCancel={e => {e.preventDefault(); if (!busy) close()}}
+        className="m-auto w-full max-w-md rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40">
+        <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold text-purple-950">Change staff · #{id}</h2>
+            <button disabled={busy} className="text-sm text-purple-700" onClick={() => refresh(x => x+1)}>Refresh</button>
+        </div>
+        {error && <p role="alert" className="my-3 text-red-700">{error}</p>}
+        {!slot && !error && <p role="status">Checking schedules…</p>}
+        {slot && <>
+            <p className="my-3 text-sm">{slot.appointmentDate} · {slot.startTime} – {slot.endTime}</p>
+            <div className="max-h-[48vh] space-y-2 overflow-y-auto">
+                {slot.team.map(m => {
+                    const current = slot.current === m.staff_id
+                    const free = m.status === "Available"
+                    return <label key={m.staff_id} className="flex items-center gap-2 rounded-xl border border-gray-200 p-3 text-sm">
+                        <input type="radio" name="replacement" disabled={busy || current || !free}
+                            checked={selected === m.staff_id} onChange={() => select(m.staff_id)}/>
+                        <span className="flex-1">{m.name}{current && <small className="block">Currently assigned</small>}</span>
+                        <span className={free ? "text-green-700" : m.status === "Occupied" ? "text-amber-800" : "text-gray-600"}>
+                            {current && free ? "Assigned" : m.status}
+                        </span>
+                    </label>
+                })}
+            </div>
+            {!slot.team.some(m => m.status === "Available" && m.staff_id !== slot.current) &&
+                <p className="mt-3 text-sm">No other qualified staff available for the full service.</p>}
+        </>}
+        <div className="mt-5 flex justify-end gap-3">
+            <button disabled={busy} onClick={close}>Cancel</button>
+            <button className="rounded-xl bg-purple-700 px-4 py-2 text-white disabled:opacity-40"
+                disabled={!selected || busy} onClick={async () => {
+                    if (await save(selected,slot)) close()
+                    else { select(""); setError("Change not confirmed. Refresh the appointment and check the assigned staff.") }
+                }}>Confirm change</button>
+        </div>
+    </dialog>
+}
+
 const controlClass =
     "rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 focus:border-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-100"
 
@@ -66,6 +128,7 @@ function AdminAppointments() {
     const [serviceFilter, setServiceFilter] = useState("All")
     const [dateScope, setDateScope] = useState("All")
 
+    const [picker, setPicker] = useState(null)
     const [loading, setLoading] = useState(true)
     const [loadError, setLoadError] = useState("")
     const [error, setError] = useState("")
@@ -502,6 +565,11 @@ function AdminAppointments() {
 
     return (
         <div className="space-y-6">
+            {picker && <StaffPicker id={picker} close={() => setPicker(null)} busy={blocked}
+                save={(staff_id, {team, ...previous}) => mutate(`${API_URL}/appointments/${picker}/assign`, {
+                    method:"PUT", headers:{"Content-Type":"application/json"},
+                    body:JSON.stringify({staff_id,previous})
+                }, "Assignment updated")}/>}
             <header className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                     <p className="text-xs font-semibold uppercase tracking-widest text-purple-600">
@@ -835,6 +903,7 @@ function AdminAppointments() {
                                 const approved = appointment.status === "Approved"
                                 const completed = appointment.service_status === "Completed"
                                 const actions = closed ? [] : [
+                                    ...(approved && !completed ? [{label:"Change staff", disabled:blocked, onClick:() => setPicker(id)}] : []),
                                     ...(!approved ? [{ label: "Approve", disabled: blocked, onClick: () => updateStatus(id, "Approved") }] : []),
                                     ...(approved && !completed && appointment.staff_id ? [{
                                         label: "Mark completed", disabled: blocked, onClick: async () => {

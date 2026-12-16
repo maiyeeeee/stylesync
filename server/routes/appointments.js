@@ -1167,6 +1167,47 @@ router.put(
         }
     },
 )
+const { timeToMinutes } = require("../lib/time")
+const { conflictReason, listQualifiedScheduledStaff, getDailyLimitStatus } = require("../lib/availability")
+
+async function assignmentSlot(conn, id, lock = false) {
+    const [rows] = await conn.query(
+        `SELECT a.*, DATE_FORMAT(a.appointment_date, '%Y-%m-%d') AS slot_date,
+                s.duration_minutes AS catalog_minutes
+         FROM appointments a LEFT JOIN services s ON s.service_id = a.service_id
+         WHERE a.id = ? ${lock ? "FOR UPDATE" : ""}`, [id])
+    const a = rows[0]
+    if (!a || a.status !== "Approved" || a.service_status === "Completed")
+        throw Object.assign(new Error("Choose an approved, unfinished booking."), {status:409})
+    const durationMinutes = a.appointment_end_time ?
+        timeToMinutes(a.appointment_end_time) - timeToMinutes(a.appointment_time) :
+        Number(a.catalog_minutes || 60)
+    return {serviceId:a.service_id, appointmentDate:a.slot_date, startTime:a.appointment_time.slice(0,5),
+        durationMinutes, excludeAppointmentId:id, current:a.staff_id}
+}
+
+router.get("/:id/staff-options", requireAppointmentAdmin, async (req,res) => {
+    try {
+        const slot = await assignmentSlot(promiseDb, Number(req.params.id))
+        const endTime = require("../lib/time").addMinutes(slot.startTime, slot.durationMinutes)
+        const options = {...slot, endTime}
+        const limit = await getDailyLimitStatus(promiseDb, options)
+        const [team] = await promiseDb.query(
+            `SELECT DISTINCT s.staff_id, s.name FROM staff s
+             JOIN staff_services ss ON ss.staff_id = s.staff_id
+             WHERE ss.service_id = ? AND s.active_status = 'Active' ORDER BY s.name`, [slot.serviceId])
+        const scheduled = await listQualifiedScheduledStaff(promiseDb, options)
+        for (const member of team) {
+            const reason = await conflictReason(promiseDb, {...options, staffId:member.staff_id})
+            member.status = reason || (!scheduled.some(s => s.staff_id === member.staff_id)
+                ? "Unavailable" : limit.reached ? "Daily limit reached" : "Available")
+        }
+        res.set("Cache-Control","no-store").json({...options, team})
+    } catch(e) {
+        res.status(e.status || 500).json({error:e.status ? e.message : "Unable to check staff schedules."})
+    }
+})
+
 router.put(
     "/:id/assign",
     requireAppointmentAdmin,
@@ -1189,62 +1230,14 @@ router.put(
                 )
             await connection
                 .beginTransaction()
-            const [rows] = await connection.query(
-                `SELECT * FROM appointments WHERE id = ? FOR UPDATE`,
-                [appointmentId]
-            )
-            if (rows.length) {
-                const [serviceRows] = await connection.query(
-                    `SELECT duration_minutes FROM services WHERE service_id = ? LIMIT 1`,
-                    [rows[0].service_id]
-                )
-                rows[0].duration_minutes = serviceRows[0]?.duration_minutes ?? 60
-            }
-            if (!rows.length) {
-                const error =
-                    new Error(
-                        "Appointment not found",
-                    )
-                error.status =
-                    404
-                throw error
-            }
-            const appointment =
-                rows[0]
-            if (appointment.service_status === "Completed") {
-                const error = new Error("Completed services cannot be modified.")
-                error.status = 409
-                throw error
-            }
-                        if (appointment.status !== "Approved") {
-                const error = new Error("Only approved bookings can be reassigned.")
-                error.status = 409
-                throw error
-            }
-const reservation =
-                await reserveAvailableStaff(
-                    connection,
-                    {
-                        serviceId:
-                            appointment
-                                .service_id,
-                        appointmentDate:
-                            appointment
-                                .appointment_date,
-                        startTime:
-                            appointment
-                                .appointment_time,
-                        durationMinutes:
-                            Number(
-                                appointment
-                                    .duration_minutes,
-                            ),
-                        preferredStaffId:
-                            staffId,
-                        excludeAppointmentId:
-                            appointmentId,
-                    },
-                )
+            const slot = await assignmentSlot(connection, appointmentId, true)
+            if (!Number.isSafeInteger(staffId) || staffId <= 0)
+                throw Object.assign(new Error("Select a staff member."), {status:400})
+            const previous = req.body.previous
+            if (previous && ["current","serviceId","appointmentDate","startTime","durationMinutes"]
+                .some(key => previous[key] !== slot[key]))
+                throw Object.assign(new Error("Booking changed. Refresh before assigning."), {status:409})
+            const reservation = await reserveAvailableStaff(connection, {...slot, preferredStaffId:staffId})
             if (
                 !reservation.staff
             ) {
