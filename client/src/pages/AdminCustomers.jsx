@@ -1,3 +1,6 @@
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts"
+import { Pagination, usePagination } from "../components/AdminListControls"
+import { AnalyticsTable } from "../components/AnalyticsTable"
 import { useConfirm } from "../components/ConfirmModal"
 
 import { useCallback, useEffect, useState } from "react"
@@ -55,6 +58,7 @@ export default function AdminCustomers() {
   const [customers, setCustomers] = useState([])
   const [selectedId, setSelectedId] = useState(null)
   const [profile, setProfile] = useState(null)
+  const [profileTab, setProfileTab] = useState("overview")
 
   const [loading, setLoading] = useState(false)
   const [detailLoading, setDetailLoading] = useState(false)
@@ -126,6 +130,7 @@ export default function AdminCustomers() {
   }, [selectedId, loadProfile])
 
   function selectCustomer(id) {
+    setProfileTab("overview")
     setSelectedId(id)
     setProfile(null)
     setError("")
@@ -364,17 +369,19 @@ export default function AdminCustomers() {
     0
   )
 
+  const directoryPaging = usePagination(customers, search)
+  const transactionPaging = usePagination(profile?.transactions || [], selectedId)
+  const rewardPaging = usePagination(profile?.rewards || [], selectedId)
+  const favorites = profile?.favorite_services || []
+
   return (
-    <div className="min-h-screen bg-[#faf8ff] p-4 text-gray-800 sm:p-6">
-      <div className="mx-auto max-w-7xl space-y-6">
+    <div className="min-w-0 text-gray-800">
+      <div className="mx-auto max-w-7xl space-y-4">
 
         {/* PAGE HEADER */}
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-purple-600">
-              StyleSync · Salon Management
-            </p>
-            <h1 className="mt-2 text-2xl font-bold text-purple-950 sm:text-3xl">
+            <h1 className="text-2xl font-bold text-purple-950 sm:text-3xl">
               Customer Intelligence
             </h1>
             <p className="mt-2 text-sm text-gray-500">
@@ -446,7 +453,7 @@ export default function AdminCustomers() {
           ))}
         </div>
 
-        <div className="grid gap-6 xl:grid-cols-[360px_minmax(0,1fr)]">
+        <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(260px,340px)_minmax(0,1fr)]">
 
           {/* CUSTOMER DIRECTORY */}
           <section className={`${panel} h-fit`}>
@@ -468,7 +475,7 @@ export default function AdminCustomers() {
               aria-label="Search customers"
             />
 
-            <div className="mt-4 max-h-[650px] space-y-2 overflow-y-auto pr-1">
+            <div className="mt-4 space-y-2">
               {loading ? (
                 <p className="py-8 text-center text-sm text-gray-500">
                   Loading customers...
@@ -478,10 +485,11 @@ export default function AdminCustomers() {
                   No customers found.
                 </p>
               ) : (
-                customers.map((customer) => (
+                directoryPaging.items.map((customer) => (
                   <button
                     key={customer.customer_id}
                     type="button"
+                    aria-pressed={Number(selectedId) === Number(customer.customer_id)}
                     onClick={() =>
                       selectCustomer(customer.customer_id)
                     }
@@ -494,7 +502,7 @@ export default function AdminCustomers() {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-gray-900">
+                        <p className="break-words text-sm font-semibold text-gray-900">
                           {customer.customer_name}
                         </p>
                         <p className="mt-1 text-xs text-gray-500">
@@ -527,10 +535,11 @@ export default function AdminCustomers() {
                 ))
               )}
             </div>
+            {!loading && <Pagination paging={directoryPaging} label="customers" />}
           </section>
 
           {/* CUSTOMER PROFILE */}
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-4">
             {!selectedId ? (
               <section className={`${panel} py-20 text-center`}>
                 <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-purple-100 text-2xl">
@@ -613,8 +622,14 @@ export default function AdminCustomers() {
                   </div>
                 </section>
 
+                <nav aria-label="Customer profile sections" className="flex flex-wrap gap-2 rounded-xl border border-purple-100 bg-white p-2">
+                  {[["overview", "Overview"], ["history", "Transaction history"], ["loyalty", "Loyalty rewards"]].map(([value, label]) => (
+                    <button key={value} type="button" aria-pressed={profileTab === value} onClick={() => setProfileTab(value)}
+                      className={`rounded-lg px-3 py-2 text-sm font-semibold ${profileTab === value ? "bg-purple-700 text-white" : "text-purple-800 hover:bg-purple-50"}`}>{label}</button>
+                  ))}
+                </nav>
                 {/* LOYALTY REWARDS */}
-                <section className={panel}>
+                {profileTab === "loyalty" && <section className={panel}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <h2 className="text-lg font-bold text-purple-950">
@@ -738,7 +753,7 @@ export default function AdminCustomers() {
                         No loyalty rewards issued yet.
                       </p>
                     ) : (
-                      profile.rewards.map((reward) => (
+                      rewardPaging.items.map((reward) => (
                         <div
                           key={reward.reward_id}
                           className="rounded-xl border border-gray-100 p-4"
@@ -801,45 +816,36 @@ export default function AdminCustomers() {
                       ))
                     )}
                   </div>
-                </section>
+                  <Pagination paging={rewardPaging} label="rewards" />
+                </section>}
 
                 {/* FAVORITE SERVICES */}
-                <section className={panel}>
-                  <h2 className="text-lg font-bold text-purple-950">
-                    Favorite Services
-                  </h2>
-
-                  <div className="mt-4 space-y-3">
-                    {(profile.favorite_services || []).length === 0 ? (
-                      <p className="text-sm text-gray-500">
-                        No paid service visits recorded yet.
-                      </p>
-                    ) : (
-                      profile.favorite_services.map((item, index) => (
-                        <div
-                          key={`${item.service}-${index}`}
-                          className="flex items-center justify-between gap-3 rounded-xl bg-purple-50/60 p-3"
-                        >
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-gray-800">
-                              {item.service}
-                            </p>
-                            <p className="mt-1 text-xs text-gray-500">
-                              {Number(item.visits)} visits
-                            </p>
-                          </div>
-
-                          <span className="shrink-0 text-sm font-semibold text-purple-800">
-                            {money(item.spending)}
-                          </span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </section>
+                {profileTab === "overview" && <section className={panel}>
+                  <h2 className="text-lg font-bold text-purple-950">Favorite services</h2>
+                  <p className="mt-1 text-xs text-gray-500">Recorded paid service visits and spending. Chart shows up to eight services; the table contains all returned services.</p>
+                  {favorites.length ? (
+                    <div className="mt-4 min-w-0" style={{ height: Math.max(160, Math.min(favorites.length, 8) * 42 + 35) }}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart layout="vertical" data={favorites.slice(0, 8).map(row => ({ ...row, visits: Number(row.visits) }))}>
+                          <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#eee8f3"/>
+                          <XAxis type="number" allowDecimals={false} tick={{fontSize: 11}}/>
+                          <YAxis type="category" dataKey="service" width={115} tick={{fontSize: 11}}/>
+                          <Tooltip formatter={value => [value, "Paid visits"]}/>
+                          <Bar dataKey="visits" fill="#8736c7" radius={[0,4,4,0]} maxBarSize={24}/>
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  ) : <p className="mt-4 rounded-lg bg-gray-50 p-4 text-sm text-gray-600">No paid service visits recorded yet.</p>}
+                  <AnalyticsTable label="Favorite services — exact figures" rows={favorites} resetKey={selectedId}
+                    columns={[
+                      {label: "Service", key: "service"},
+                      {label: "Paid visits", numeric: true, render: row => Number(row.visits)},
+                      {label: "Spending", numeric: true, render: row => money(row.spending)},
+                    ]}/>
+                </section>}
 
                 {/* TRANSACTION HISTORY */}
-                <section className={panel}>
+                {profileTab === "history" && <section className={panel}>
                   <h2 className="text-lg font-bold text-purple-950">
                     Transaction History
                   </h2>
@@ -870,7 +876,7 @@ export default function AdminCustomers() {
                       </thead>
 
                       <tbody>
-                        {(profile.transactions || []).map((transaction) => (
+                        {transactionPaging.items.map((transaction) => (
                           <tr
                             key={transaction.transaction_id}
                             className="border-b border-gray-50"
@@ -912,7 +918,8 @@ export default function AdminCustomers() {
                       </p>
                     )}
                   </div>
-                </section>
+                  <Pagination paging={transactionPaging} label="transactions" />
+                </section>}
               </>
             )}
           </div>

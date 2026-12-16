@@ -1,0 +1,23 @@
+.admin-shell .analytics-data-table :where(td, th) {
+    padding-block: 9px;
+}
+.admin-shell .analytics-data-table :where(th) {
+    font-size: 11px;
+    letter-spacing: .02em;
+}
+.admin-shell .analytics-table-disclosure > summary {
+    list-style-position: inside;
+}
+.admin-shell .analytics-table-disclosure > summary:focus-visible {
+    outline: 2px solid #9333ea;
+    outline-offset: 2px;
+}
+.stylesync-screen-dashboard div:has(> .analytics-chart-empty) {
+    height: auto !important;
+    min-height: 0 !important;
+}
+.stylesync-screen-dashboard .analytics-chart-empty {
+    min-height: 0;
+    height: auto;
+    padding: 1rem;
+}

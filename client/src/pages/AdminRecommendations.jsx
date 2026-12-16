@@ -1,3 +1,4 @@
+import { Pagination, usePagination, disclosureClass } from "../components/AdminListControls"
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 
@@ -88,28 +89,29 @@ function AdminRecommendations() {
         (item) => priorityFilter === "All" || item.priority === priorityFilter,
     )
 
+    const paging = usePagination(filtered, priorityFilter)
     const priorities = [...new Set(recommendations.map((item) => item.priority).filter(Boolean))]
 
     return (
-        <div className="space-y-6">
-            <header className="rounded-3xl bg-gradient-to-br from-purple-950 via-purple-800 to-pink-700 p-6 text-white shadow-sm md:p-8">
+        <div className="min-w-0 space-y-4">
+            <header className="rounded-2xl border border-purple-100 bg-white p-5 text-purple-950 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-5">
                     <div>
-                        <p className="text-xs font-semibold uppercase tracking-widest text-purple-200">
+                        <p className="text-xs font-semibold uppercase tracking-widest text-purple-700">
                             Decision support
                         </p>
 
-                        <h2 className="mt-3 text-3xl font-bold tracking-tight md:text-4xl">
+                        <h2 className="mt-1 text-2xl font-bold tracking-tight md:text-3xl">
                             Rule-based recommendations
                         </h2>
 
-                        <p className="mt-3 max-w-2xl text-sm leading-relaxed text-purple-100">
+                        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-gray-600">
                             Review suggested actions based on recorded inventory levels and
                             appointment activity.
                         </p>
 
                         {updatedAt && !loading && !error && (
-                            <p className="mt-4 text-xs text-purple-200">
+                            <p className="mt-2 text-xs text-gray-500">
                                 Updated{" "}
                                 {updatedAt.toLocaleTimeString("en-PH", {
                                     hour: "numeric",
@@ -125,7 +127,7 @@ function AdminRecommendations() {
                         type="button"
                         disabled={loading}
                         onClick={refreshRecommendations}
-                        className="rounded-xl border border-white px-4 py-2.5 text-sm font-semibold transition hover:bg-white hover:text-purple-900 disabled:cursor-wait disabled:opacity-50"
+                        className="rounded-xl border border-purple-200 px-4 py-2.5 text-sm font-semibold transition hover:bg-purple-50 disabled:cursor-wait disabled:opacity-50"
                     >
                         {loading ? "Refreshing…" : "Refresh recommendations"}
                     </button>
@@ -255,8 +257,8 @@ function AdminRecommendations() {
                             </p>
                         </div>
                     ) : (
-                        <div className="grid gap-5 xl:grid-cols-2">
-                            {filtered.map((item, index) => {
+                        <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
+                            {paging.items.map((item, index) => {
                                 const actionLabel = moduleLinks[item.path]
 
                                 return (
@@ -298,6 +300,9 @@ function AdminRecommendations() {
                                         </p>
 
                                         <div className="mt-4 space-y-3">
+                                            {(item.rule || item.evidence) && <details className="rounded-xl border border-purple-100 p-3">
+                                                <summary className={disclosureClass}>Rule and supporting evidence</summary>
+                                                <div className="mt-3 space-y-3">
                                             {item.rule && (
                                                 <div className="rounded-xl bg-purple-50 p-4">
                                                     <p className="text-xs font-semibold uppercase tracking-wide text-purple-600">
@@ -328,6 +333,8 @@ function AdminRecommendations() {
                                                 </div>
                                             )}
 
+                                                </div>
+                                            </details>}
                                             {item.action && (
                                                 <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4">
                                                     <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
@@ -357,6 +364,7 @@ function AdminRecommendations() {
                         </div>
                     )}
 
+                    <Pagination paging={paging} label="recommendations" />
                     <p className="text-xs leading-relaxed text-gray-500">
                         Stock alerts use current inventory levels. Service and staffing suggestions
                         use recorded appointment counts for the stated period. Recommendations are

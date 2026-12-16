@@ -1,3 +1,5 @@
+import { AnalyticsTable, CollapsibleTable } from "../components/AnalyticsTable"
+import CommunityReport from "../components/CommunityReport"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
@@ -163,6 +165,7 @@ function BreakdownDonut({ data, labelKey, valueKey = "revenue", formatValue = mo
 function RankedBarChart({ data, labelKey, valueKey, formatValue = (value) => value, emptyText = "No data for this period.", maxItems = 10 }) {
   const rows = [...data].sort((a, b) => Number(b[valueKey]) - Number(a[valueKey])).slice(0, maxItems)
   if (!rows.length) return <ChartEmpty>{emptyText}</ChartEmpty>
+  if (rows.every(row => Number(row[valueKey]) === 0)) return <ChartEmpty>All displayed recorded values are zero.</ChartEmpty>
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart data={rows} layout="vertical" margin={{ top: 8, right: 25, bottom: 8, left: 10 }}>
@@ -178,7 +181,7 @@ function RankedBarChart({ data, labelKey, valueKey, formatValue = (value) => val
 
 function ChartEmpty({ children }) {
   return (
-    <div className="flex h-full items-center justify-center px-4 text-center text-sm text-gray-500">
+    <div className="analytics-chart-empty flex h-full items-center justify-center px-4 text-center text-sm text-gray-500">
       {children}
     </div>
   )
@@ -695,6 +698,9 @@ function AdminReports() {
   const [generatedAt, setGeneratedAt] = useState("")
   const [attentionSearch, setAttentionSearch] = useState("")
   const [activeCategory, setActiveCategory] = useState("sales")
+  const [communityRefresh, setCommunityRefresh] = useState(0)
+  const [hideZeroStaff, setHideZeroStaff] = useState(false)
+  const [staffSort, setStaffSort] = useState("original")
 
   const selectedValue = filters[period]
 
@@ -957,6 +963,17 @@ function AdminReports() {
       requestAnimationFrame(() => window.print())
     })
   }
+
+  // Display-only filters; do not change report totals, source arrays, or print.
+  const staffRows = report.staffAnalytics.staff.filter(row => !hideZeroStaff ||
+    [row.completedServices, row.paidAppointments, row.attributedRevenue, row.walkinServicesHandled, row.walkinAttributedRevenue].some(value => Number(value || 0) !== 0))
+  if (staffSort === "name") staffRows.sort((a,b) => String(a.staffName || "").localeCompare(String(b.staffName || "")))
+  else if (staffSort !== "original") staffRows.sort((a,b) => Number(b[staffSort] || 0) - Number(a[staffSort] || 0))
+  const bookingStatusRows = [
+    ["Approved", "approved"], ["Completed", "completed"], ["Pending", "pending"],
+    ["Pending Validation", "pendingValidation"], ["Awaiting Payment", "awaitingPayment"],
+    ["Declined", "declined"], ["Cancelled", "cancelled"],
+  ].map(([status, key]) => ({ status, count: report.appointmentAnalytics.totals[key] || 0 }))
 
   const hasSales = report.salesTrend.some(
     (item) => item.sales > 0
@@ -1240,15 +1257,11 @@ function AdminReports() {
         `}
       </style>
 
-      <div className="stylesync-screen-dashboard min-w-0 space-y-6">
+      <div className="stylesync-screen-dashboard min-w-0 space-y-4">
         {/* PAGE HEADER */}
 
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-purple-500">
-              Descriptive Analytics
-            </p>
-
             <h1 className="text-3xl font-bold text-purple-950">
               Reports
             </h1>
@@ -1263,9 +1276,10 @@ function AdminReports() {
             <button
               type="button"
               disabled={loading}
-              onClick={() =>
+              onClick={() => {
+                setCommunityRefresh(value => value + 1)
                 loadReport(period, selectedValue)
-              }
+              }}
               className="rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-50"
             >
               {loading ? "Refreshing…" : "Refresh"}
@@ -1305,41 +1319,18 @@ function AdminReports() {
         )}
 
         {/* CATEGORY NAVIGATION */}
-        <nav aria-label="Report categories" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <nav aria-label="Report categories" className="grid min-w-0 grid-cols-2 gap-1 rounded-xl border border-purple-100 bg-white p-1 md:grid-cols-3 2xl:grid-cols-6">
           {[
-            { id: "sales", title: "Sales", description: "Revenue & transactions", icon: "sales" },
-            { id: "appointments", title: "Appointments", description: "Booking activity", icon: "appointments" },
-            { id: "services", title: "Services", description: "Service performance", icon: "services" },
-            { id: "discounts", title: "Promotions & Discounts", description: "Promo & loyalty analytics", icon: "discounts" },
-            { id: "inventory", title: "Inventory", description: "Stock & inventory", icon: "inventory" },
-            { id: "staff", title: "Staff Performance", description: "Completed services and paid sales", icon: "staff" },
-
-
-          ].map((category) => {
-            const selected = activeCategory === category.id
-            return (
-              <button
-                key={category.id}
-                type="button"
-                onClick={() => setActiveCategory(category.id)}
-                aria-pressed={selected}
-                className={`group relative flex min-h-[88px] items-center gap-3 rounded-2xl border px-3 py-4 text-left shadow-sm transform-gpu transition-all duration-200 ease-out hover:z-10 hover:-translate-y-1 hover:scale-[1.03] hover:border-purple-300 hover:bg-purple-50 hover:shadow-lg hover:shadow-purple-100/70 active:scale-[1.01] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-600 motion-reduce:transform-none motion-reduce:transition-none ${
-                  selected
-                    ? "border-purple-300 bg-gradient-to-br from-purple-100 via-purple-50 to-fuchsia-100 shadow-md shadow-purple-100"
-                    : "border-gray-100 bg-white"
-                }`}
-              >
-                <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors duration-200 ${selected ? "bg-purple-200 text-purple-800" : "bg-purple-50 text-purple-800 group-hover:bg-purple-100"}`} aria-hidden="true">
-                  <ReportCategoryIcon name={category.icon} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[13px] font-bold leading-snug text-purple-950">{category.title}</span>
-                  <span className="mt-1 block text-[11px] leading-snug text-gray-500">{category.description}</span>
-                </span>
-                {selected && <span aria-hidden="true" className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-purple-700" />}
-              </button>
-            )
-          })}
+            { id: "sales", title: "Sales", icon: "sales" },
+            { id: "appointments", title: "Appointments", icon: "appointments" },
+            { id: "services", title: "Services", icon: "services" },
+            { id: "discounts", title: "Promotions & Discounts", icon: "discounts" },
+            { id: "inventory", title: "Inventory", icon: "inventory" },
+            { id: "staff", title: "Staff Performance", icon: "staff" },
+          ].map(category => <button key={category.id} type="button" onClick={() => setActiveCategory(category.id)} aria-pressed={activeCategory === category.id}
+              className={`flex min-w-0 items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-semibold focus-visible:outline-2 focus-visible:outline-purple-500 ${activeCategory === category.id ? "bg-purple-700 text-white" : "text-purple-900 hover:bg-purple-50"}`}>
+              <span className="shrink-0" aria-hidden="true"><ReportCategoryIcon name={category.icon}/></span><span className="min-w-0">{category.title}</span>
+            </button>)}
         </nav>
 
         {/* REPORT FILTERS */}
@@ -1377,9 +1368,9 @@ function AdminReports() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-end gap-3">
+            <div className="flex min-w-0 flex-wrap items-end gap-3">
               {period === "daily" && (
-                <label className="min-w-[260px] text-sm font-medium text-gray-700">
+                <label className="w-full min-w-0 text-sm font-medium text-gray-700 sm:w-auto">
                   <span className="mb-2 block">
                     Select day
                   </span>
@@ -1407,7 +1398,7 @@ function AdminReports() {
               )}
 
               {period === "weekly" && (
-                <label className="min-w-[260px] text-sm font-medium text-gray-700">
+                <label className="w-full min-w-0 text-sm font-medium text-gray-700 sm:w-auto">
                   <span className="mb-2 block">
                     Select week
                   </span>
@@ -1441,7 +1432,7 @@ function AdminReports() {
 
               {period === "monthly" && (
                 <>
-                  <label className="min-w-[180px] text-sm font-medium text-gray-700">
+                  <label className="w-full min-w-0 text-sm font-medium text-gray-700 sm:w-auto">
                     <span className="mb-2 block">
                       Select month
                     </span>
@@ -1468,7 +1459,7 @@ function AdminReports() {
                     </select>
                   </label>
 
-                  <label className="min-w-[120px] text-sm font-medium text-gray-700">
+                  <label className="w-full min-w-0 text-sm font-medium text-gray-700 sm:w-auto">
                     <span className="mb-2 block">
                       Year
                     </span>
@@ -1502,7 +1493,7 @@ function AdminReports() {
             </div>
           </div>
 
-          <p className="mt-4 border-t border-gray-100 pt-4 text-sm text-gray-500">
+          <p className="mt-3 border-t border-gray-100 pt-3 text-sm text-gray-500">
             Showing:{" "}
             <span className="font-semibold text-purple-800">
               {report.periodLabel}
@@ -1524,7 +1515,7 @@ function AdminReports() {
           {cards.map((card) => (
             <article
               key={card.label}
-              className={`${panel} p-5`}
+              className={`${panel} p-4`}
             >
               <p className="text-sm text-gray-500">
                 {card.label}
@@ -1579,7 +1570,7 @@ function AdminReports() {
 
         {activeCategory === "sales" && (
           <>
-            <section className={`${panel} p-5 md:p-6`}>
+            <section className={`${panel} p-4 md:p-5`}>
               <h2 className="text-lg font-bold text-purple-950">Sales Performance Comparison</h2>
               <p className="mt-1 text-xs text-gray-500">Selected period compared with the immediately preceding period of the same length.</p>
               <div className="mt-5 grid gap-4 sm:grid-cols-3">
@@ -1605,46 +1596,52 @@ function AdminReports() {
               </div>
             </section>
 
-            <section className="grid gap-6 lg:grid-cols-2">
-              <article className={`${panel} p-5 md:p-6`}>
+            <section className="grid items-start gap-4 lg:grid-cols-2">
+              <article className={`${panel} p-4 md:p-5`}>
                 <h2 className="text-lg font-bold text-purple-950">Sales by Type</h2>
                 <p className="mt-1 text-xs text-gray-500">Paid service and product sales for the selected period.</p>
                 <div className="mt-4 h-56"><BreakdownDonut data={report.salesAnalytics.salesByType} labelKey="saleType" /></div>
                 <div className="mt-4 overflow-x-auto">
-                  <table className="w-full text-sm">
+                  <CollapsibleTable label="Sales by type — exact figures" resetKey={`${period}:${selectedValue}:${attentionSearch}:${hideZeroStaff}:${staffSort}`}>
+<table className="w-full text-sm">
                     <thead><tr className="border-b text-left text-gray-500"><th className="py-3">Sale type</th><th className="py-3 text-right">Transactions</th><th className="py-3 text-right">Revenue</th></tr></thead>
                     <tbody>{report.salesAnalytics.salesByType.length ? report.salesAnalytics.salesByType.map((item) => (
                       <tr key={item.saleType} className="border-b border-gray-100"><td className="py-3">{item.saleType}</td><td className="py-3 text-right">{item.transactions}</td><td className="py-3 text-right">{money(item.revenue)}</td></tr>
                     )) : <tr><td colSpan={3} className="py-5 text-center text-gray-500">No paid sales in this period.</td></tr>}</tbody>
                   </table>
+</CollapsibleTable>
                 </div>
               </article>
-              <article className={`${panel} p-5 md:p-6`}>
+              <article className={`${panel} p-4 md:p-5`}>
                 <h2 className="text-lg font-bold text-purple-950">Payment Method Breakdown</h2>
                 <p className="mt-1 text-xs text-gray-500">Payment method saved on each paid transaction; booking deposits are not counted again.</p>
                 <div className="mt-4 h-56"><BreakdownDonut data={report.salesAnalytics.paymentBreakdown} labelKey="paymentMethod" /></div>
                 <div className="mt-4 overflow-x-auto">
-                  <table className="w-full text-sm">
+                  <CollapsibleTable label="Payment methods — exact figures" resetKey={`${period}:${selectedValue}:${attentionSearch}:${hideZeroStaff}:${staffSort}`}>
+<table className="w-full text-sm">
                     <thead><tr className="border-b text-left text-gray-500"><th className="py-3">Method</th><th className="py-3 text-right">Transactions</th><th className="py-3 text-right">Revenue</th></tr></thead>
                     <tbody>{report.salesAnalytics.paymentBreakdown.length ? report.salesAnalytics.paymentBreakdown.map((item) => (
                       <tr key={item.paymentMethod} className="border-b border-gray-100"><td className="py-3">{item.paymentMethod}</td><td className="py-3 text-right">{item.transactions}</td><td className="py-3 text-right">{money(item.revenue)}</td></tr>
                     )) : <tr><td colSpan={3} className="py-5 text-center text-gray-500">No payment data for this period.</td></tr>}</tbody>
                   </table>
+</CollapsibleTable>
                 </div>
               </article>
             </section>
 
-            <section className={`${panel} p-5 md:p-6`}>
+            <section className={`${panel} p-4 md:p-5`}>
               <h2 className="text-lg font-bold text-purple-950">Top-Selling Services by Revenue</h2>
               <p className="mt-1 text-xs text-gray-500">Based on paid service transactions, not appointment requests. Product sales are excluded.</p>
-              <div className="mt-4 h-80"><RankedBarChart data={report.salesAnalytics.topSellingServices} labelKey="service" valueKey="revenue" formatValue={money} /></div>
+              <div className="mt-3 h-72"><RankedBarChart data={report.salesAnalytics.topSellingServices} labelKey="service" valueKey="revenue" formatValue={money} /></div>
               <div className="mt-4 overflow-x-auto">
-                <table className="w-full text-sm">
+                <CollapsibleTable label="Top-selling services — exact figures" resetKey={`${period}:${selectedValue}:${attentionSearch}:${hideZeroStaff}:${staffSort}`}>
+<table className="w-full text-sm">
                   <thead><tr className="border-b text-left text-gray-500"><th className="py-3">Service</th><th className="py-3 text-right">Paid transactions</th><th className="py-3 text-right">Quantity</th><th className="py-3 text-right">Revenue</th></tr></thead>
                   <tbody>{report.salesAnalytics.topSellingServices.length ? report.salesAnalytics.topSellingServices.map((item) => (
                     <tr key={item.service} className="border-b border-gray-100"><td className="py-3">{item.service}</td><td className="py-3 text-right">{item.transactions}</td><td className="py-3 text-right">{item.quantity}</td><td className="py-3 text-right font-medium text-purple-800">{money(item.revenue)}</td></tr>
                   )) : <tr><td colSpan={4} className="py-5 text-center text-gray-500">No paid service sales in this period.</td></tr>}</tbody>
                 </table>
+</CollapsibleTable>
               </div>
             </section>
           </>
@@ -1655,7 +1652,7 @@ function AdminReports() {
 
           {/* SALES CHART */}
           {activeCategory === "sales" && (
-          <article className={`${panel} p-5 md:p-6`}>
+          <article className={`${panel} p-4 md:p-5`}>
             <h2 className="text-lg font-bold text-purple-950">
               Paid Sales — {report.periodLabel}
             </h2>
@@ -1663,7 +1660,7 @@ function AdminReports() {
               Dates without paid sales are shown as zero.
             </p>
 
-            <div className="mt-5 h-72">
+            <div className="mt-3 h-60">
               {!hasSales ? (
                 <ChartEmpty>
                   No paid sales recorded for the selected period.
@@ -1705,11 +1702,10 @@ function AdminReports() {
 
             {/* PAID SALES DATA TABLE */}
         <div className="mt-6 overflow-x-auto border-t border-purple-100 pt-5">
-            <h3 className="mb-3 text-sm font-bold text-purple-950">
-        Paid Sales — Data Table
-            </h3>
+            
 
-            <table className="w-full text-left text-sm">
+            <CollapsibleTable label="Paid sales — exact figures" resetKey={`${period}:${selectedValue}:${attentionSearch}:${hideZeroStaff}:${staffSort}`}>
+<table className="w-full text-left text-sm">
             <thead className="bg-purple-50 text-purple-950">
             <tr>
                 <th className="px-4 py-3">Date</th>
@@ -1741,6 +1737,7 @@ function AdminReports() {
             )}
         </tbody>
     </table>
+</CollapsibleTable>
 </div>
           </article>
 
@@ -1748,7 +1745,7 @@ function AdminReports() {
           {/* APPOINTMENT ANALYTICS — all booking records, including expired holds */}
           {activeCategory === "appointments" && (
             <section className="space-y-5">
-              <div className={`${panel} p-5 md:p-6`}>
+              <div className={`${panel} p-4 md:p-5`}>
                 <h2 className="text-lg font-bold text-purple-950">Booking Overview — {report.periodLabel}</h2>
                 <p className="mt-1 text-xs text-gray-500">Based on scheduled appointment dates. Includes unpaid holds and expired reservations.</p>
                 <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -1770,25 +1767,15 @@ function AdminReports() {
                   ))}
                 </div>
                 <div className="mt-5 border-t border-purple-100 pt-4">
-                  <h3 className="text-sm font-semibold text-purple-950">Booking Status Distribution</h3>
-                  <p className="mt-1 text-xs text-gray-500">Counts by current booking status, including payment holds. Reschedule suggestions are already included in declined bookings.</p>
-                  <div className="h-60">
-                    <BreakdownDonut
-                      data={[
-                        ["Approved", "approved"], ["Completed", "completed"], ["Pending", "pending"],
-                        ["Pending Validation", "pendingValidation"], ["Awaiting Payment", "awaitingPayment"],
-                        ["Declined", "declined"], ["Cancelled", "cancelled"],
-                      ].map(([status, key]) => ({ status, count: report.appointmentAnalytics.totals[key] || 0 }))}
-                      labelKey="status"
-                      valueKey="count"
-                      formatValue={(value) => `${value} bookings`}
-                    />
-                  </div>
-                  <p className="text-xs text-gray-500">The booking cards above provide the exact counts; this chart shows their relative proportions.</p>
-                </div>
+                   <h3 className="text-sm font-semibold text-purple-950">Booking Status &amp; Completion</h3>
+                   <p className="mt-1 text-xs text-gray-500">Existing counts, including payment holds. Completed is service progress and may overlap Approved. These are indicators, not mutually exclusive shares.</p>
+                   <div className="mt-3 h-64"><RankedBarChart data={bookingStatusRows} labelKey="status" valueKey="count" formatValue={value => `${value} bookings`} emptyText="No booking records in this period."/></div>
+                   <AnalyticsTable rows={bookingStatusRows} rowKey={row => row.status} label="Booking status and completion — exact figures" resetKey={`${period}:${selectedValue}`}
+                       columns={[{ label: "Indicator", key: "status" }, { label: "Records", key: "count", numeric: true }]}/>
+                 </div>
                 <p className="mt-3 text-xs text-gray-500">Awaiting Payment: {report.appointmentAnalytics.totals.awaitingPayment} · Pending Validation: {report.appointmentAnalytics.totals.pendingValidation}. Reschedule suggestions are declined bookings with an alternative date and time, not confirmed reschedules.</p>
               </div>
-              <div className={`${panel} p-5 md:p-6`}>
+              <div className={`${panel} p-4 md:p-5`}>
                 <h2 className="text-lg font-bold text-purple-950">Booking Trends by Scheduled Date</h2>
                 <div className="mt-4 h-64">
                   {report.appointmentAnalytics.dailyBookings.length ? (
@@ -1803,24 +1790,8 @@ function AdminReports() {
                     </ResponsiveContainer>
                   ) : <ChartEmpty>No booking records in this period.</ChartEmpty>}
                 </div>
-              </div>
-              <div className={`${panel} p-5 md:p-6`}>
-                <h2 className="text-lg font-bold text-purple-950">Cancellation Reasons</h2>
-                <p className="mt-1 text-xs text-gray-500">Expired payment windows mean the deposit was not submitted in StyleSync before the 15-minute deadline; this does not prove no GCash transfer occurred.</p>
-                <div className="mt-4 h-60"><RankedBarChart data={report.appointmentAnalytics.cancellations} labelKey="reason" valueKey="count" formatValue={(v) => `${v} bookings`} /></div>
-                <div className="mt-4 overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className="bg-purple-50"><tr><th className="px-4 py-3">Reason</th><th className="px-4 py-3 text-right">Bookings</th></tr></thead>
-                    <tbody>{report.appointmentAnalytics.cancellations.length
-                      ? report.appointmentAnalytics.cancellations.map(row => (
-                        <tr key={row.reason} className="border-b border-gray-100"><td className="px-4 py-3">{row.reason}</td><td className="px-4 py-3 text-right">{row.count}</td></tr>
-                      ))
-                      : <tr><td colSpan={2} className="px-4 py-4 text-center text-gray-500">No cancellations in this period.</td></tr>}</tbody>
-                  </table>
-                </div>
-              </div>
-              <div className={`${panel} p-5 md:p-6`}>
-                <h2 className="text-lg font-bold text-purple-950">Daily Booking Breakdown</h2>
+               <div className="mt-4">
+                <h3 className="text-sm font-bold text-purple-950">Daily Booking Breakdown</h3>
                 <p className="mt-1 text-xs text-gray-500">Peak day: {(() => {
                   const rows = report.appointmentAnalytics.dailyBookings
                   if (!rows.length) return "No data"
@@ -1828,7 +1799,8 @@ function AdminReports() {
                   return `${peak.date} (${peak.total} bookings)`
                 })()}</p>
                 <div className="mt-4 overflow-x-auto">
-                  <table className="w-full text-left text-sm">
+                  <CollapsibleTable label="Daily booking breakdown — exact figures" resetKey={`${period}:${selectedValue}:${attentionSearch}:${hideZeroStaff}:${staffSort}`}>
+<table className="w-full text-left text-sm">
                     <thead className="bg-purple-50"><tr>{["Date","Total","Approved","Completed","Declined","Cancelled"].map(h => <th key={h} className="px-3 py-3">{h}</th>)}</tr></thead>
                     <tbody>{report.appointmentAnalytics.dailyBookings.length
                       ? report.appointmentAnalytics.dailyBookings.map(row => (
@@ -1836,13 +1808,33 @@ function AdminReports() {
                       ))
                       : <tr><td colSpan={6} className="px-4 py-4 text-center text-gray-500">No bookings in this period.</td></tr>}</tbody>
                   </table>
+</CollapsibleTable>
                 </div>
               </div>
+              </div>
+              <div className={`${panel} p-4 md:p-5`}>
+                <h2 className="text-lg font-bold text-purple-950">Cancellation Reasons</h2>
+                <p className="mt-1 text-xs text-gray-500">Expired payment windows mean the deposit was not submitted in StyleSync before the 15-minute deadline; this does not prove no GCash transfer occurred.</p>
+                <div className="mt-4 h-60"><RankedBarChart data={report.appointmentAnalytics.cancellations} labelKey="reason" valueKey="count" formatValue={(v) => `${v} bookings`} /></div>
+                <div className="mt-4 overflow-x-auto">
+                  <CollapsibleTable label="Cancellation reasons — exact figures" resetKey={`${period}:${selectedValue}:${attentionSearch}:${hideZeroStaff}:${staffSort}`}>
+<table className="w-full text-left text-sm">
+                    <thead className="bg-purple-50"><tr><th className="px-4 py-3">Reason</th><th className="px-4 py-3 text-right">Bookings</th></tr></thead>
+                    <tbody>{report.appointmentAnalytics.cancellations.length
+                      ? report.appointmentAnalytics.cancellations.map(row => (
+                        <tr key={row.reason} className="border-b border-gray-100"><td className="px-4 py-3">{row.reason}</td><td className="px-4 py-3 text-right">{row.count}</td></tr>
+                      ))
+                      : <tr><td colSpan={2} className="px-4 py-4 text-center text-gray-500">No cancellations in this period.</td></tr>}</tbody>
+                  </table>
+</CollapsibleTable>
+                </div>
+              </div>
+               <CommunityReport key={`${period}:${selectedValue}:${communityRefresh}`} period={period} selectedValue={selectedValue} refreshKey={communityRefresh}/>
             </section>
           )}
           {/* APPOINTMENT STATUS CHART */}
           {activeCategory === "appointments" && (
-          <article className={`${panel} p-5 md:p-6`}>
+          <article className={`${panel} p-4 md:p-5`}>
             <h2 className="text-lg font-bold text-purple-950">
               Appointment Status — {report.periodLabel}
             </h2>
@@ -1850,7 +1842,7 @@ function AdminReports() {
               Includes all recorded statuses, including expired reservations. Awaiting Payment is excluded only from this existing chart.
             </p>
 
-            <div className="mt-5 h-72">
+            <div className="mt-3 h-60">
               {!report.appointmentStatus.length ? (
                 <ChartEmpty>
                   No appointments recorded for the selected period.
@@ -1889,11 +1881,10 @@ function AdminReports() {
 
             {/* APPOINTMENT STATUS DATA TABLE */}
         <div className="mt-6 overflow-x-auto border-t border-purple-100 pt-5">
-    <h3 className="mb-3 text-sm font-bold text-purple-950">
-        Appointment Status — Data Table
-    </h3>
+    
 
-    <table className="w-full text-left text-sm">
+    <CollapsibleTable label="Appointment status — exact figures" resetKey={`${period}:${selectedValue}:${attentionSearch}:${hideZeroStaff}:${staffSort}`}>
+<table className="w-full text-left text-sm">
         <thead className="bg-purple-50 text-purple-950">
             <tr>
                 <th className="px-4 py-3">Status</th>
@@ -1923,6 +1914,7 @@ function AdminReports() {
             )}
                     </tbody>
             </table>
+</CollapsibleTable>
                 </div>
           </article>
           )}
@@ -1936,7 +1928,7 @@ function AdminReports() {
             ["Available Services", report.serviceAnalytics.catalog.availableServices],
             ["Unavailable Services", report.serviceAnalytics.catalog.unavailableServices],
           ].map(([label, value]) => (
-            <article key={label} className={`${panel} p-5`}>
+            <article key={label} className={`${panel} p-4`}>
               <p className="text-sm text-gray-500">{label}</p>
               <p className="mt-2 text-3xl font-bold text-purple-950">{value}</p>
             </article>
@@ -1944,37 +1936,41 @@ function AdminReports() {
         </section>
         <p className="text-xs text-gray-500">Service catalog counts reflect current records, regardless of the selected reporting period.</p>
 
-        <section className={`${panel} p-5 md:p-6`}>
+        <section className={`${panel} p-4 md:p-5`}>
           <h2 className="text-lg font-bold text-purple-950">Service Categories — Current Catalog</h2>
           <p className="mt-1 text-xs text-gray-500">Number of services per catalog category; current snapshot, not historical demand.</p>
-          <div className="mt-4 h-72"><RankedBarChart data={report.serviceAnalytics.categories} labelKey="category" valueKey="services" formatValue={(v) => `${v} services`} maxItems={20} /></div>
+          <div className="mt-3 h-64"><RankedBarChart data={report.serviceAnalytics.categories} labelKey="category" valueKey="services" formatValue={(v) => `${v} services`} maxItems={20} /></div>
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <CollapsibleTable label="Service catalog categories — exact figures" resetKey={`${period}:${selectedValue}:${attentionSearch}:${hideZeroStaff}:${staffSort}`}>
+<table className="w-full text-left text-sm">
               <thead className="bg-purple-50 text-purple-950"><tr><th className="px-4 py-3">Category</th><th className="px-4 py-3 text-right">Services</th><th className="px-4 py-3 text-right">Available</th></tr></thead>
               <tbody>{report.serviceAnalytics.categories.length ? report.serviceAnalytics.categories.map(row => (
                 <tr key={row.category} className="border-b border-gray-100"><td className="px-4 py-3">{row.category}</td><td className="px-4 py-3 text-right">{row.services}</td><td className="px-4 py-3 text-right">{row.available}</td></tr>
               )) : <tr><td colSpan={3} className="px-4 py-4 text-center text-gray-500">No services in the catalog.</td></tr>}</tbody>
             </table>
+</CollapsibleTable>
           </div>
         </section>
 
-        <section className={`${panel} p-5 md:p-6`}>
+        <section className={`${panel} p-4 md:p-5`}>
           <h2 className="text-lg font-bold text-purple-950">Paid Service Performance — {report.periodLabel}</h2>
           <p className="mt-1 text-xs text-gray-500">Only paid service transactions; product sales are excluded. Revenue uses final discounted amounts.</p>
           <p className="mt-1 text-xs text-gray-500">Chart shows the 10 highest-revenue services; the table lists all recorded paid services.</p>
-          <div className="mt-4 h-80"><RankedBarChart data={report.serviceAnalytics.paidServices} labelKey="service" valueKey="revenue" formatValue={money} /></div>
+          <div className="mt-3 h-72"><RankedBarChart data={report.serviceAnalytics.paidServices} labelKey="service" valueKey="revenue" formatValue={money} /></div>
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <CollapsibleTable label="Paid service performance — exact figures" resetKey={`${period}:${selectedValue}:${attentionSearch}:${hideZeroStaff}:${staffSort}`}>
+<table className="w-full text-left text-sm">
               <thead className="bg-purple-50 text-purple-950"><tr><th className="px-4 py-3">Service</th><th className="px-4 py-3 text-right">Paid Transactions</th><th className="px-4 py-3 text-right">Units</th><th className="px-4 py-3 text-right">Revenue</th></tr></thead>
               <tbody>{report.serviceAnalytics.paidServices.length ? report.serviceAnalytics.paidServices.map(row => (
                 <tr key={row.service} className="border-b border-gray-100"><td className="px-4 py-3">{row.service}</td><td className="px-4 py-3 text-right">{row.paidTransactions}</td><td className="px-4 py-3 text-right">{row.unitsSold}</td><td className="px-4 py-3 text-right">{money(row.revenue)}</td></tr>
               )) : <tr><td colSpan={4} className="px-4 py-4 text-center text-gray-500">No paid services for the selected period.</td></tr>}</tbody>
             </table>
+</CollapsibleTable>
           </div>
         </section>
 
         {/* MOST REQUESTED SERVICES CHART */}
-        <section className={`${panel} p-5 md:p-6`}>
+        <section className={`${panel} p-4 md:p-5`}>
           <h2 className="text-lg font-bold text-purple-950">
             Most Requested Services — {report.periodLabel}
           </h2>
@@ -1982,7 +1978,7 @@ function AdminReports() {
             Based on actual active appointment records, not forecasts.
           </p>
 
-          <div className="mt-5 h-72">
+          <div className="mt-3 h-60">
             {!report.mostRequestedServices.length ? (
               <ChartEmpty>
                 No service requests recorded for the selected period.
@@ -2026,11 +2022,10 @@ function AdminReports() {
           </div>
                     {/* MOST REQUESTED SERVICES DATA TABLE */}
             <div className="mt-6 overflow-x-auto border-t border-purple-100 pt-5">
-            <h3 className="mb-3 text-sm font-bold text-purple-950">
-        Most Requested Services — Data Table
-    </h3>
+            
 
-            <table className="w-full text-left text-sm">
+            <CollapsibleTable label="Most requested services — exact figures" resetKey={`${period}:${selectedValue}:${attentionSearch}:${hideZeroStaff}:${staffSort}`}>
+<table className="w-full text-left text-sm">
         <thead className="bg-purple-50 text-purple-950">
             <tr>
                 <th className="px-4 py-3">Service</th>
@@ -2060,6 +2055,7 @@ function AdminReports() {
             )}
                     </tbody>
                 </table>
+</CollapsibleTable>
             </div>
         </section>
 
@@ -2072,7 +2068,7 @@ function AdminReports() {
 <section className={`${panel} overflow-hidden`}>
 
     {/* ACTIVITY CHART */}
-    <div className="border-b border-purple-100 p-5 md:p-6">
+    <div className="border-b border-purple-100 p-4 md:p-5">
         <h3 className="text-lg font-bold text-purple-950">
             Daily Activity Comparison — {report.periodLabel}
         </h3>
@@ -2082,7 +2078,7 @@ function AdminReports() {
             for each date in the selected period.
         </p>
 
-        <div className="mt-5 h-72">
+        <div className="mt-3 h-60">
             {!report.summary.length ? (
                 <ChartEmpty>
                     No activity recorded for the selected period.
@@ -2154,7 +2150,7 @@ function AdminReports() {
             </span>
         </div>
     </div>
-          <div className="p-5 md:p-6">
+          <div className="p-4 md:p-5">
             <h2 className="text-lg font-bold text-purple-950">
               Activity by Date — {report.periodLabel}
             </h2>
@@ -2165,7 +2161,8 @@ function AdminReports() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-sm">
+            <CollapsibleTable label="Daily activity comparison — exact figures" resetKey={`${period}:${selectedValue}:${attentionSearch}:${hideZeroStaff}:${staffSort}`}>
+<table className="w-full min-w-[720px] text-left text-sm">
               <thead className="border-y border-gray-100 bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
                 <tr>
                   <th className="px-6 py-4">Date</th>
@@ -2222,6 +2219,7 @@ function AdminReports() {
                 )}
               </tbody>
             </table>
+</CollapsibleTable>
           </div>
         </section>
 
@@ -2235,7 +2233,7 @@ function AdminReports() {
           className="space-y-5"
           aria-labelledby="inventory-analytics-heading"
         >
-          <div className="border-t border-purple-100 pt-7">
+          <div className="pt-2">
             <p className="text-xs font-semibold uppercase tracking-widest text-purple-500">
               Inventory Intelligence
             </p>
@@ -2259,7 +2257,7 @@ function AdminReports() {
             {inventoryCards.map((card) => (
               <article
                 key={card.label}
-                className={`${panel} p-5`}
+                className={`${panel} p-4`}
               >
                 <p className="text-sm text-gray-500">
                   {card.label}
@@ -2275,11 +2273,11 @@ function AdminReports() {
           </div>
 
           {/* INVENTORY CHARTS */}
-          <div className="grid gap-5 xl:grid-cols-2">
+          <div className="grid items-start gap-4 xl:grid-cols-2">
 
 
             {/* STOCK BY CATEGORY */}
-            <article className={`${panel} min-w-0 p-5 md:p-6`}>
+            <article className={`${panel} min-w-0 p-4 md:p-5`}>
               <h3 className="text-lg font-bold text-purple-950">
                 Stock by Category
               </h3>
@@ -2358,12 +2356,11 @@ function AdminReports() {
 
               {/* STOCK BY CATEGORY — MATCHING TABLE */}
             <div className="mt-6 border-t border-purple-100 pt-5">
-    <h4 className="mb-3 text-sm font-bold text-purple-950">
-        Stock by Category — Data Table
-    </h4>
+    
 
     <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
+        <CollapsibleTable label="Stock by category — exact figures" resetKey={`${period}:${selectedValue}:${attentionSearch}:${hideZeroStaff}:${staffSort}`}>
+<table className="w-full text-left text-sm">
             <thead className="bg-purple-50 text-purple-950">
                 <tr>
                     <th className="px-4 py-3">Category</th>
@@ -2400,12 +2397,13 @@ function AdminReports() {
                 )}
                         </tbody>
                         </table>
+</CollapsibleTable>
                 </div>
             </div>
             </article>
 
             {/* PRODUCT STOCK STATUS */}
-            <article className={`${panel} min-w-0 p-5 md:p-6`}>
+            <article className={`${panel} min-w-0 p-4 md:p-5`}>
               <h3 className="text-lg font-bold text-purple-950">
                 Product Stock Status
               </h3>
@@ -2477,12 +2475,11 @@ function AdminReports() {
 
               {/* PRODUCT STOCK STATUS — MATCHING TABLE */}
                 <div className="mt-6 border-t border-purple-100 pt-5">
-                <h4 className="mb-3 text-sm font-bold text-purple-950">
-        Product Stock Status — Data Table
-    </h4>
+                
 
         <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
+        <CollapsibleTable label="Stock status — exact figures" resetKey={`${period}:${selectedValue}:${attentionSearch}:${hideZeroStaff}:${staffSort}`}>
+<table className="w-full text-left text-sm">
             <thead className="bg-purple-50 text-purple-950">
                 <tr>
                     <th className="px-4 py-3">Stock Status</th>
@@ -2511,13 +2508,14 @@ function AdminReports() {
                 ))}
             </tbody>
         </table>
+</CollapsibleTable>
 </div>
 </div>
             </article>
 
 
           {/* STOCK MOVEMENT CHART */}
-          <article className={`${panel} min-w-0 p-5 md:p-6`}>
+          <article className={`${panel} min-w-0 p-4 md:p-5`}>
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <h3 className="text-lg font-bold text-purple-950">
@@ -2543,7 +2541,7 @@ function AdminReports() {
               </div>
             </div>
 
-            <div className="mt-5 h-72">
+            <div className="mt-3 h-60">
               {!hasStockMovement ? (
                 <ChartEmpty>
                   No stock movements were recorded during this period.
@@ -2606,11 +2604,10 @@ function AdminReports() {
 
             {/* STOCK MOVEMENT DATA TABLE */}
             <div className="mt-6 border-t border-purple-100 pt-5">
-              <h4 className="mb-3 text-sm font-bold text-purple-950">
-                Stock Movement — Data Table
-              </h4>
+              
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <CollapsibleTable label="Stock movements — exact figures" resetKey={`${period}:${selectedValue}:${attentionSearch}:${hideZeroStaff}:${staffSort}`}>
+<table className="w-full text-left text-sm">
                   <thead className="bg-purple-50 text-purple-950">
                     <tr>
                       <th className="px-4 py-3">Date</th>
@@ -2636,6 +2633,7 @@ function AdminReports() {
                     )}
                   </tbody>
                 </table>
+</CollapsibleTable>
               </div>
             </div>
           </article>
@@ -2667,7 +2665,7 @@ function AdminReports() {
             </div>
 
             {/* STOCK ATTENTION CHART — SAME FILTERED DATA AS TABLE */}
-            <div className="border-y border-purple-100 p-5 md:p-6">
+            <div className="border-y border-purple-100 p-4 md:p-5">
               <h4 className="mb-2 text-sm font-bold text-purple-950">
                 Stock Attention — Current Stock vs Reorder Level
               </h4>
@@ -2698,7 +2696,8 @@ function AdminReports() {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[620px] text-left text-sm">
+              <CollapsibleTable label="Stock attention — exact figures" resetKey={`${period}:${selectedValue}:${attentionSearch}:${hideZeroStaff}:${staffSort}`}>
+<table className="w-full min-w-[620px] text-left text-sm">
                 <thead className="border-y border-gray-100 bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
                   <tr>
                     <th className="px-6 py-4">
@@ -2765,6 +2764,7 @@ function AdminReports() {
                   )}
                 </tbody>
               </table>
+</CollapsibleTable>
             </div>
           </article>
         </section>
@@ -2774,7 +2774,7 @@ function AdminReports() {
 
         {activeCategory === "discounts" && (
           <section className="space-y-5" aria-labelledby="discount-reports-title">
-            <div className={`${panel} p-5 md:p-6`}>
+            <div className={`${panel} p-4 md:p-5`}>
               <p className="text-xs font-semibold uppercase tracking-widest text-purple-500">Discount Intelligence</p>
               <h2 id="discount-reports-title" className="mt-2 text-2xl font-bold text-purple-950">Promotions & Loyalty Analytics</h2>
               <p className="mt-2 text-sm text-gray-500">
@@ -2789,7 +2789,7 @@ function AdminReports() {
                 { label: "Loyalty Uses", value: report.discountAnalytics.loyaltyTransactions, note: "Paid sales using loyalty rewards" },
                 { label: "Total Discounts Given", value: money(report.discountAnalytics.totalSavings), note: "Promotion and loyalty savings combined" },
               ].map((card) => (
-                <article key={card.label} className={`${panel} p-5`}>
+                <article key={card.label} className={`${panel} p-4`}>
                   <p className="text-sm text-gray-500">{card.label}</p>
                   <p className="mt-3 text-2xl font-bold tabular-nums text-purple-800">
                     {loading && !error ? "—" : card.value}
@@ -2799,11 +2799,13 @@ function AdminReports() {
               ))}
             </div>
 
-            <div className="grid gap-5 xl:grid-cols-2">
-              <article className={`${panel} min-w-0 p-5 md:p-6`}>
+            <div className="grid items-start gap-4 xl:grid-cols-2">
+               <article className={`${panel} min-w-0 p-4 xl:col-span-2`}>
+                 <div className="grid items-start gap-4 lg:grid-cols-2">
+                   <div className="min-w-0">
                 <h3 className="text-lg font-bold text-purple-950">Discount Usage Comparison</h3>
                 <p className="mt-1 text-xs text-gray-500">Number of paid transactions by applied discount type.</p>
-                <div className="mt-5 h-72">
+                <div className="mt-3 h-60">
                   {Number(report.discountAnalytics.discountedTransactions || 0) === 0 ? (
                     <ChartEmpty>No discounted paid transactions for this period.</ChartEmpty>
                   ) : (
@@ -2821,20 +2823,8 @@ function AdminReports() {
                     </ResponsiveContainer>
                   )}
                 </div>
-                <div className="mt-5 overflow-x-auto border-t border-purple-100 pt-4">
-                  <table className="w-full text-left text-sm">
-                    <thead className="bg-purple-50 text-purple-950">
-                      <tr><th className="px-4 py-3">Discount Type</th><th className="px-4 py-3 text-right">Uses</th><th className="px-4 py-3 text-right">Savings</th></tr>
-                    </thead>
-                    <tbody>
-                      <tr className="border-b border-gray-100"><td className="px-4 py-3">Promotions</td><td className="px-4 py-3 text-right">{report.discountAnalytics.promotionTransactions}</td><td className="px-4 py-3 text-right">{money(report.discountAnalytics.promotionSavings)}</td></tr>
-                      <tr><td className="px-4 py-3">Loyalty</td><td className="px-4 py-3 text-right">{report.discountAnalytics.loyaltyTransactions}</td><td className="px-4 py-3 text-right">{money(report.discountAnalytics.loyaltySavings)}</td></tr>
-                    </tbody>
-                  </table>
-                </div>
-              </article>
-
-              <article className={`${panel} min-w-0 p-5 md:p-6`}>
+                   </div>
+                   <div className="min-w-0">
                 <h3 className="text-lg font-bold text-purple-950">Discount Savings by Type</h3>
                 <p className="mt-1 text-xs text-gray-500">Actual recorded peso savings from promotion and loyalty discounts on paid sales.</p>
                 <div className="mt-4 h-64">
@@ -2848,10 +2838,25 @@ function AdminReports() {
                     formatValue={money}
                   />
                 </div>
-                <p className="mt-3 text-xs text-gray-500">Exact savings amounts are shown in the Discount Usage Comparison table above.</p>
-              </article>
+                   </div>
+                 </div>
+                 <p className="mt-2 text-xs text-gray-500">Both charts use the same promotion and loyalty records. The shared table contains exact uses and savings.</p>
+                <div className="mt-5 overflow-x-auto border-t border-purple-100 pt-4">
+                  <CollapsibleTable label="Discount usage and savings — shared table" resetKey={`${period}:${selectedValue}:${attentionSearch}:${hideZeroStaff}:${staffSort}`}>
+<table className="w-full text-left text-sm">
+                    <thead className="bg-purple-50 text-purple-950">
+                      <tr><th className="px-4 py-3">Discount Type</th><th className="px-4 py-3 text-right">Uses</th><th className="px-4 py-3 text-right">Savings</th></tr>
+                    </thead>
+                    <tbody>
+                      <tr className="border-b border-gray-100"><td className="px-4 py-3">Promotions</td><td className="px-4 py-3 text-right">{report.discountAnalytics.promotionTransactions}</td><td className="px-4 py-3 text-right">{money(report.discountAnalytics.promotionSavings)}</td></tr>
+                      <tr><td className="px-4 py-3">Loyalty</td><td className="px-4 py-3 text-right">{report.discountAnalytics.loyaltyTransactions}</td><td className="px-4 py-3 text-right">{money(report.discountAnalytics.loyaltySavings)}</td></tr>
+                    </tbody>
+                  </table>
+</CollapsibleTable>
+                 </div>
+               </article>
 
-              <article className={`${panel} min-w-0 p-5 md:p-6`}>
+              <article className={`${panel} min-w-0 p-4 md:p-5`}>
                 <h3 className="text-lg font-bold text-purple-950">Discounted Sales Impact</h3>
                 <p className="mt-1 text-xs text-gray-500">Original versus final sales totals for discounted paid transactions.</p>
                 <div className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -2859,7 +2864,7 @@ function AdminReports() {
                   <div className="rounded-xl bg-emerald-50 p-4"><p className="text-xs text-emerald-700">After discounts</p><p className="mt-2 text-xl font-bold text-emerald-900">{money(report.discountAnalytics.discountedNetSales)}</p></div>
                 </div>
                 <div className="mt-4 h-64">
-                  <ResponsiveContainer width="100%" height="100%">
+                  {Number(report.discountAnalytics.discountedTransactions || 0) === 0 ? <ChartEmpty>No discounted paid transactions for this period.</ChartEmpty> : <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={[
                       { stage: "Before discounts", amount: Number(report.discountAnalytics.discountedGrossSales || 0) },
                       { stage: "After discounts", amount: Number(report.discountAnalytics.discountedNetSales || 0) },
@@ -2870,9 +2875,10 @@ function AdminReports() {
                       <Tooltip formatter={(value) => [money(value), "Sales"]} />
                       <Bar dataKey="amount" fill="#9333ea" radius={[8, 8, 0, 0]} maxBarSize={90} />
                     </BarChart>
-                  </ResponsiveContainer>
+                  </ResponsiveContainer>}
                 </div>
-                <table className="mt-4 w-full text-left text-sm">
+                <CollapsibleTable label="Discounted sales — exact figures" resetKey={`${period}:${selectedValue}:${attentionSearch}:${hideZeroStaff}:${staffSort}`}>
+<table className="mt-4 w-full text-left text-sm">
                   <thead className="bg-purple-50 text-purple-950"><tr><th className="px-4 py-3">Measure</th><th className="px-4 py-3 text-right">Amount</th></tr></thead>
                   <tbody>
                     <tr className="border-b border-gray-100"><td className="px-4 py-3">Before discounts</td><td className="px-4 py-3 text-right">{money(report.discountAnalytics.discountedGrossSales)}</td></tr>
@@ -2880,15 +2886,16 @@ function AdminReports() {
                     <tr><td className="px-4 py-3">Total savings</td><td className="px-4 py-3 text-right">{money(report.discountAnalytics.totalSavings)}</td></tr>
                   </tbody>
                 </table>
+</CollapsibleTable>
                 <p className="mt-4 text-sm leading-6 text-gray-500">These figures reflect recorded paid transaction totals, not deposits collected separately. A verified deposit is not subtracted from the final service price again.</p>
               </article>
             </div>
 
             <article className={`${panel} overflow-hidden`}>
-              <div className="p-5 md:p-6">
+              <div className="p-4 md:p-5">
                 <h3 className="text-lg font-bold text-purple-950">Promotion Breakdown</h3>
                 <p className="mt-1 text-xs text-gray-500">Paid uses and savings by promotion ID for {report.periodLabel}.</p>
-                <div className="mt-4 h-72">
+                <div className="mt-3 h-64">
                   <RankedBarChart
                     data={report.discountAnalytics.promotions.map((item) => ({
                       promotion: item.promotionId == null ? "Unlinked promotion" : `Promotion #${item.promotionId}`,
@@ -2902,7 +2909,8 @@ function AdminReports() {
                 <p className="mt-2 text-xs text-gray-500">Chart ranks up to 10 promotions by actual savings; the table provides paid uses and final sales.</p>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[540px] text-left text-sm">
+                <CollapsibleTable label="Promotion breakdown — exact figures" resetKey={`${period}:${selectedValue}:${attentionSearch}:${hideZeroStaff}:${staffSort}`}>
+<table className="w-full min-w-[540px] text-left text-sm">
                   <thead className="bg-purple-50 text-purple-950">
                     <tr><th className="px-5 py-3">Promotion</th><th className="px-5 py-3 text-right">Paid Uses</th><th className="px-5 py-3 text-right">Savings</th><th className="px-5 py-3 text-right">Final Sales</th></tr>
                   </thead>
@@ -2919,6 +2927,7 @@ function AdminReports() {
                     )}
                   </tbody>
                 </table>
+</CollapsibleTable>
               </div>
             </article>
             <p className="text-xs text-gray-500">Usage counts represent paid transactions, not necessarily unique customers. All charts show recorded values only; no forecasting is used.</p>
@@ -2939,12 +2948,22 @@ function AdminReports() {
                 These figures are not commissions.
               </p>
             </div>
-            <div className="grid gap-4 p-5 lg:grid-cols-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-purple-100 p-4">
+              <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={hideZeroStaff} onChange={e => setHideZeroStaff(e.target.checked)} /> Hide staff with zero recorded activity</label>
+              <label className="flex items-center gap-2 text-sm text-gray-700">Sort
+                <select value={staffSort} onChange={e => setStaffSort(e.target.value)} className="rounded-lg border border-gray-200 bg-white px-3 py-2">
+                  <option value="original">Original order</option><option value="name">Name</option><option value="completedServices">Completed services</option>
+                  <option value="attributedRevenue">Appointment revenue</option><option value="walkinAttributedRevenue">Walk-in revenue</option>
+                </select>
+              </label>
+              <p className="w-full text-xs text-gray-500">{staffRows.length} of {report.staffAnalytics.staff.length} staff shown · Display only; report totals unchanged.</p>
+            </div>
+            <div className="grid items-start gap-4 p-4 lg:grid-cols-2">
               <div className="rounded-xl border border-purple-100 bg-purple-50/30 p-4">
                 <h3 className="mb-3 font-semibold text-purple-950">Completed Booked Services by Staff</h3>
-                {report.staffAnalytics.staff.length ? (
-                  <ResponsiveContainer width="100%" height={Math.max(240, report.staffAnalytics.staff.length * 42)}>
-                    <BarChart data={report.staffAnalytics.staff} layout="vertical" margin={{ left: 15, right: 18 }}>
+                {staffRows.length ? (
+                  <ResponsiveContainer width="100%" height={Math.max(240, staffRows.length * 42)}>
+                    <BarChart data={staffRows} layout="vertical" margin={{ left: 15, right: 18 }}>
                       <CartesianGrid strokeDasharray="3 3" horizontal={false} />
                       <XAxis type="number" allowDecimals={false} />
                       <YAxis dataKey="staffName" type="category" width={105} tick={{ fontSize: 11 }} />
@@ -2956,9 +2975,9 @@ function AdminReports() {
               </div>
               <div className="rounded-xl border border-purple-100 bg-purple-50/30 p-4">
                 <h3 className="mb-3 font-semibold text-purple-950">Attributed Paid Service Revenue</h3>
-                {report.staffAnalytics.staff.length ? (
-                  <ResponsiveContainer width="100%" height={Math.max(240, report.staffAnalytics.staff.length * 42)}>
-                    <BarChart data={report.staffAnalytics.staff} layout="vertical" margin={{ left: 15, right: 18 }}>
+                {staffRows.length ? (
+                  <ResponsiveContainer width="100%" height={Math.max(240, staffRows.length * 42)}>
+                    <BarChart data={staffRows} layout="vertical" margin={{ left: 15, right: 18 }}>
                       <CartesianGrid strokeDasharray="3 3" horizontal={false} />
                       <XAxis type="number" tickFormatter={(value) => `₱${Number(value).toLocaleString("en-PH")}`} />
                       <YAxis dataKey="staffName" type="category" width={105} tick={{ fontSize: 11 }} />
@@ -2970,8 +2989,10 @@ function AdminReports() {
                 ) : <ChartEmpty>No attributed paid revenue for this period.</ChartEmpty>}
               </div>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[620px] text-left text-sm">
+            <p className="px-4 text-xs text-gray-600">The table below provides the exact figures for both staff charts.</p>
+            <div className="overflow-x-auto p-4 pt-0">
+              <CollapsibleTable label="Staff performance — shared table" resetKey={`${period}:${selectedValue}:${attentionSearch}:${hideZeroStaff}:${staffSort}`}>
+<table className="w-full min-w-[620px] text-left text-sm">
                 <thead className="bg-purple-50 text-purple-950">
                   <tr>
                     <th className="px-5 py-3">Staff Member</th>
@@ -2984,7 +3005,7 @@ function AdminReports() {
                   </tr>
                 </thead>
                 <tbody>
-                  {report.staffAnalytics.staff.length ? report.staffAnalytics.staff.map((item) => (
+                  {staffRows.length ? staffRows.map((item) => (
                     <tr key={item.staffId} className="border-t border-gray-100">
                       <td className="px-5 py-3 font-semibold text-gray-900">{item.staffName || "Unnamed staff"}</td>
                       <td className="px-5 py-3 text-gray-600">{item.staffRole || "—"}</td>
@@ -2999,6 +3020,7 @@ function AdminReports() {
                   )}
                 </tbody>
               </table>
+</CollapsibleTable>
             </div>
           </section>
         )}

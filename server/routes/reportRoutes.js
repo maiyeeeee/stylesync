@@ -128,6 +128,57 @@ function resolvePeriod(query) {
   }
 }
 
+// Separate read-only demographic report. Do not modify the existing report
+// response, date rules, sales calculations, or appointment status predicates.
+// Matches the existing GAD latest-customer-by-normalized-contact semantics.
+router.get("/customer-demographics", async (req, res) => {
+  const selected = resolvePeriod(req.query)
+  let connection
+  try {
+    connection = await promiseDb.getConnection()
+    await connection.query("SET time_zone = '+08:00'")
+    const [rows] = await connection.query(
+      `SELECT
+         CASE
+           WHEN LOWER(TRIM(COALESCE(c.lgbtqia_community, ''))) = 'yes' THEN 'Yes'
+           WHEN LOWER(TRIM(COALESCE(c.lgbtqia_community, ''))) = 'no' THEN 'No'
+           WHEN LOWER(TRIM(COALESCE(c.lgbtqia_community, ''))) = 'prefer not to say' THEN 'Prefer not to say'
+           ELSE 'Not recorded'
+         END AS community,
+         COUNT(DISTINCT a.id) AS total
+       FROM appointments a
+       LEFT JOIN (
+         SELECT customer.lgbtqia_community, latest.phone_key
+         FROM customers customer
+         INNER JOIN (
+           SELECT RIGHT(REGEXP_REPLACE(COALESCE(contact_number, ''), '[^0-9]', ''), 10) AS phone_key,
+                  MAX(customer_id) AS latest_customer_id
+           FROM customers
+           WHERE LENGTH(REGEXP_REPLACE(COALESCE(contact_number, ''), '[^0-9]', '')) >= 10
+           GROUP BY RIGHT(REGEXP_REPLACE(COALESCE(contact_number, ''), '[^0-9]', ''), 10)
+         ) latest ON latest.latest_customer_id = customer.customer_id
+       ) c ON LENGTH(REGEXP_REPLACE(COALESCE(a.contact_number, ''), '[^0-9]', '')) >= 10
+           AND c.phone_key = RIGHT(REGEXP_REPLACE(COALESCE(a.contact_number, ''), '[^0-9]', ''), 10)
+       WHERE a.appointment_date >= ? AND a.appointment_date < ?
+       GROUP BY community
+       ORDER BY community ASC`,
+      [selected.startDate, selected.endDate]
+    )
+    res.json({
+      periodLabel: selected.label,
+      periodStart: selected.startDate,
+      periodEnd: selected.endDate,
+      unit: "Booking records",
+      community: rows.map(row => ({ community: row.community, total: Number(row.total) || 0 })),
+    })
+  } catch (error) {
+    console.error("Demographic report error:", error.code || error.message)
+    res.status(500).json({ error: "Unable to load community reporting." })
+  } finally {
+    connection?.release()
+  }
+})
+
 router.get("/", async (req, res) => {
   const selected = resolvePeriod(req.query)
   const { startDate, endDate } = selected
