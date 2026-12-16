@@ -28,13 +28,33 @@ export const serviceCategories = [
     },
 ]
 
+// Use the database category as the label and filter identity, not the photo theme.
 export function categoryFor(category = "") {
-    const value = category.toLowerCase()
-    if (/hair/.test(value)) return serviceCategories[0]
-    if (/nail|manicure|pedicure/.test(value)) return serviceCategories[1]
-    if (/spa|massage/.test(value)) return serviceCategories[2]
-    if (/face|facial|skin/.test(value)) return serviceCategories[3]
-    return { name: category || "Salon services", key: "other", image: "/images/salon.jpg" }
+    const name = String(category || "").trim() || "Uncategorized"
+    const value = name.toLowerCase()
+    const theme = /hair/.test(value) ? serviceCategories[0]
+        : /nail|manicure|pedicure/.test(value) ? serviceCategories[1]
+        : /spa|massage/.test(value) ? serviceCategories[2]
+        : /face|facial|skin/.test(value) ? serviceCategories[3]
+        : { key: "other", image: "/images/salon.jpg", description: "" }
+    return { ...theme, name, key: `category:${name}`, legacyKey: theme.key }
+}
+
+export function categoriesFor(services) {
+    return [...new Map(services.map(service => {
+        const category = categoryFor(service.category)
+        return [category.key, category]
+    })).values()].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+export function serviceGroups(services) {
+    const groups = new Map()
+    for (const service of services) {
+        const category = categoryFor(service.category)
+        if (!groups.has(category.key)) groups.set(category.key, { ...category, services: [] })
+        groups.get(category.key).services.push(service)
+    }
+    return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
 export function serviceImage(service) {
@@ -53,7 +73,7 @@ export function useServices() {
         const controller = new AbortController()
         setLoading(true)
         setError("")
-        fetch(`${API_URL}/services`, { signal: controller.signal })
+        fetch(`${API_URL}/services`, { signal: controller.signal, cache: "no-store" })
             .then(async (response) => {
                 if (!response.ok) throw new Error("Our service menu couldn’t be loaded.")
                 const data = await response.json()

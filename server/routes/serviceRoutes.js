@@ -6,6 +6,8 @@ const path = require("path");
 const fs = require("fs");
 
 const promiseDb = db.promise();
+const { registerCategoryRoutes, lockCategories, resolveCategory } = require("../utils/categoryManagement");
+registerCategoryRoutes(router, promiseDb, "service");
 const uploadDir = "uploads/services";
 
 if (!fs.existsSync(uploadDir)) {
@@ -151,9 +153,10 @@ function servicePayload(body = {}) {
 
 async function checkDuplicateService(
   name,
-  excludeId = 0
+  excludeId = 0,
+  database = promiseDb
 ) {
-  const [rows] = await promiseDb.query(
+  const [rows] = await database.query(
     `
     SELECT service_id
     FROM services
@@ -269,9 +272,11 @@ router.get("/", async (req, res) => {
       [limitRows],
     ] = await Promise.all([
       promiseDb.query(`
-        SELECT *
-        FROM services
-        ORDER BY service, service_id
+        SELECT sv.*, c.name AS managed_category
+        FROM services sv
+        LEFT JOIN service_categories c
+          ON CONVERT(COALESCE(NULLIF(TRIM(sv.category), ''), 'Uncategorized') USING utf8mb4) COLLATE utf8mb4_unicode_ci = c.name
+        ORDER BY sv.service, sv.service_id
       `),
 
       promiseDb.query(`
@@ -454,7 +459,7 @@ router.get("/", async (req, res) => {
       );
     }
 
-    const response = services.map((service) => {
+    const response = services.map(({ managed_category, ...service }) => {
       const id = String(service.service_id);
 
       const perDay =
@@ -507,6 +512,7 @@ router.get("/", async (req, res) => {
 
       return {
         ...service,
+        category: managed_category || String(service.category || "").trim() || "Uncategorized",
 
         duration_minutes: Number(
           service.duration_minutes || 60
@@ -641,22 +647,28 @@ router.post(
   "/",
   upload.single("image"),
   async (req, res) => {
+    let connection;
     try {
       const values = servicePayload(
         req.body
       );
 
+      connection = await promiseDb.getConnection();
+      await connection.beginTransaction();
+      await lockCategories(connection, "service");
+      values.category = await resolveCategory(connection, "service", values.category);
+
       // DATA QUALITY:
       // Check duplicate name before inserting.
       await checkDuplicateService(
-        values.service
+        values.service, 0, connection
       );
 
       const imageUrl = req.file
         ? `/uploads/services/${req.file.filename}`
         : "";
 
-      const [result] = await promiseDb.query(
+      const [result] = await connection.query(
         `
         INSERT INTO services
         (
@@ -681,6 +693,7 @@ router.post(
         ]
       );
 
+      await connection.commit();
       res.status(201).json({
         message:
           "Service added successfully.",
@@ -688,6 +701,7 @@ router.post(
         image_url: imageUrl,
       });
     } catch (error) {
+      if (connection) await connection.rollback().catch(() => {});
       removeUploadedFile(req.file);
 
       if (error.code === "ER_DUP_ENTRY") {
@@ -700,6 +714,8 @@ router.post(
       res.status(error.status || 500).json({
         error: error.message,
       });
+    } finally {
+      connection?.release();
     }
   }
 );
@@ -713,6 +729,7 @@ router.put(
   "/:id",
   upload.single("image"),
   async (req, res) => {
+    let connection;
     try {
       const id = positiveId(
         req.params.id
@@ -722,11 +739,16 @@ router.put(
         req.body
       );
 
+      connection = await promiseDb.getConnection();
+      await connection.beginTransaction();
+      await lockCategories(connection, "service");
+      values.category = await resolveCategory(connection, "service", values.category);
+
       // DATA QUALITY:
       // Exclude this service's own ID.
       await checkDuplicateService(
         values.service,
-        id
+        id, connection
       );
 
       const oldImageUrl = String(
@@ -737,7 +759,7 @@ router.put(
         ? `/uploads/services/${req.file.filename}`
         : oldImageUrl;
 
-      const [result] = await promiseDb.query(
+      const [result] = await connection.query(
         `
         UPDATE services
         SET
@@ -769,12 +791,14 @@ router.put(
         );
       }
 
+      await connection.commit();
       res.json({
         message:
           "Service updated successfully.",
         image_url: imageUrl,
       });
     } catch (error) {
+      if (connection) await connection.rollback().catch(() => {});
       removeUploadedFile(req.file);
 
       if (error.code === "ER_DUP_ENTRY") {
@@ -787,6 +811,8 @@ router.put(
       res.status(error.status || 500).json({
         error: error.message,
       });
+    } finally {
+      connection?.release();
     }
   }
 );

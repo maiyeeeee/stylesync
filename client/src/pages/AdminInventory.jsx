@@ -1,3 +1,4 @@
+import CategoryManager from "../components/CategoryManager"
 import { useConfirm } from "../components/ConfirmModal"
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -145,7 +146,7 @@ function AdminInventory() {
 
   const [search, setSearch] = useState("");
   const [stockFilter, setStockFilter] = useState("All");
-  const [categoryFilter, setCategoryFilter] = useState("All");
+  const [categoryFilter, setCategoryFilter] = useState("");
 
   const [showProductForm, setShowProductForm] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
@@ -154,8 +155,6 @@ function AdminInventory() {
   const productFormRef = useRef(null);
 
   const [showCategories, setShowCategories] = useState(false);
-  const [editingCategory, setEditingCategory] = useState(null);
-  const [categoryName, setCategoryName] = useState("");
 
   const categoriesRef = useRef(null);
 
@@ -380,150 +379,8 @@ function AdminInventory() {
     setShowCategories(true);
     setShowProductForm(false);
     setAdjustProduct(null);
-    setEditingCategory(null);
-    setCategoryName("");
     setError("");
     setMessage("");
-  }
-
-  function closeCategoryManager() {
-    setShowCategories(false);
-    setEditingCategory(null);
-    setCategoryName("");
-    setError("");
-  }
-
-  function startEditCategory(category) {
-    setEditingCategory(category);
-    setCategoryName(category.name);
-    setError("");
-    setMessage("");
-
-    categoriesRef.current?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
-  }
-
-  function cancelCategoryEdit() {
-    setEditingCategory(null);
-    setCategoryName("");
-    setError("");
-  }
-
-  async function saveCategory(event) {
-    event.preventDefault();
-
-    if (!canManage || busy) return;
-
-    const name = categoryName.trim();
-
-    if (!name || name.length > 100) {
-      setError(
-        "Category name is required (maximum 100 characters)."
-      );
-      return;
-    }
-
-    const duplicate = categories.some(
-      (category) =>
-        category.name.toLowerCase() === name.toLowerCase() &&
-        category.category_id !== editingCategory?.category_id
-    );
-
-    if (duplicate) {
-      setError("This category already exists.");
-      return;
-    }
-
-    setBusy(true);
-    setError("");
-    setMessage("");
-
-    const wasEditing = Boolean(editingCategory);
-
-    try {
-      if (editingCategory) {
-        await request(
-          `/inventory/categories/${editingCategory.category_id}`,
-          {
-            method: "PUT",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ name }),
-          }
-        );
-      } else {
-        await request("/inventory/categories", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ name }),
-        });
-      }
-
-      setEditingCategory(null);
-      setCategoryName("");
-
-      await loadData();
-
-      setMessage(
-        wasEditing
-          ? "Category updated successfully."
-          : "Category added successfully."
-      );
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function deleteCategory(category) {
-    if (!canManage || busy) return;
-
-    // Recalculate usage from loaded products as a UI safeguard.
-    // The backend must also enforce this rule.
-    const actualUsage = products.filter(
-      (product) =>
-        String(product.category || "").trim().toLowerCase() ===
-        category.name.toLowerCase()
-    ).length;
-
-    if (actualUsage > 0 || category.product_count > 0) {
-      setError(
-        `Cannot delete "${category.name}" because it is assigned to products. Reassign those products first.`
-      );
-      return;
-    }
-
-    if (
-      !await confirmAction(`Delete inventory category "${category.name}"?`, "delete")
-    ) {
-      return;
-    }
-
-    setBusy(true);
-    setError("");
-    setMessage("");
-
-    try {
-      await request(
-        `/inventory/categories/${category.category_id}`,
-        {
-          method: "DELETE",
-        }
-      );
-
-      await loadData();
-      setMessage("Category deleted successfully.");
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
   }
 
   function openAdjustment(product, type = "Stock In") {
@@ -643,7 +500,7 @@ function AdminInventory() {
       stockStatus(product) === stockFilter;
 
     const matchesCategory =
-      categoryFilter === "All" ||
+      categoryFilter === "" ||
       product.category === categoryFilter;
 
     return (
@@ -832,175 +689,14 @@ function AdminInventory() {
 
       {/* CATEGORY MANAGEMENT */}
       {showCategories && canManage && (
-        <section
-          ref={categoriesRef}
-          className={`${panelClass} scroll-mt-6`}
-        >
-          <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="text-xl font-bold text-purple-950">
-                Manage Inventory Categories
-              </h2>
-
-              <p className="mt-1 text-sm text-gray-500">
-                Create, rename, and delete categories used
-                by inventory products.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              className={secondaryButtonClass}
-              onClick={closeCategoryManager}
-              disabled={busy}
-            >
-              Back to Product List
-            </button>
-          </div>
-
-          <form
-            onSubmit={saveCategory}
-            className="mb-6 rounded-xl bg-purple-50 p-4"
-          >
-            <h3 className="mb-3 font-semibold text-purple-950">
-              {editingCategory
-                ? "Edit Category"
-                : "Add New Category"}
-            </h3>
-
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="min-w-[220px] flex-1">
-                <span className="mb-2 block text-sm font-medium">
-                  Category Name
-                </span>
-
-                <input
-                  className={inputClass}
-                  type="text"
-                  maxLength={100}
-                  required
-                  placeholder="e.g. Hair Care"
-                  value={categoryName}
-                  onChange={(event) =>
-                    setCategoryName(event.target.value)
-                  }
-                />
-              </label>
-
-              <button
-                type="submit"
-                className={buttonClass}
-                disabled={busy}
-              >
-                {busy
-                  ? "Saving..."
-                  : editingCategory
-                  ? "Save Changes"
-                  : "+ Add Category"}
-              </button>
-
-              {editingCategory && (
-                <button
-                  type="button"
-                  className={secondaryButtonClass}
-                  onClick={cancelCategoryEdit}
-                  disabled={busy}
-                >
-                  Cancel Edit
-                </button>
-              )}
-            </div>
-          </form>
-
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[550px] text-left text-sm">
-              <thead className="bg-purple-50 text-purple-950">
-                <tr>
-                  <th className="p-3">Category Name</th>
-                  <th className="p-3">Products</th>
-                  <th className="p-3">Actions</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {categories.map((category) => {
-                  const count = products.filter(
-                    (product) =>
-                      String(product.category || "")
-                        .trim()
-                        .toLowerCase() ===
-                      category.name.toLowerCase()
-                  ).length;
-
-                  return (
-                    <tr
-                      key={category.category_id}
-                      className="border-b"
-                    >
-                      <td className="p-3 font-semibold">
-                        {category.name}
-                      </td>
-
-                      <td className="p-3">
-                        {Math.max(
-                          count,
-                          category.product_count
-                        )}
-                      </td>
-
-                      <td className="p-3">
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            className="rounded-lg bg-purple-50 px-3 py-2 text-xs font-semibold text-purple-700 transition hover:bg-purple-100"
-                            onClick={() =>
-                              startEditCategory(category)
-                            }
-                            disabled={busy}
-                          >
-                            Edit
-                          </button>
-
-                          <button
-                            type="button"
-                            className="rounded-lg bg-red-50 px-3 py-2 text-red-600 disabled:opacity-40"
-                            onClick={() =>
-                              deleteCategory(category)
-                            }
-                            disabled={
-                              busy ||
-                              count > 0 ||
-                              category.product_count > 0
-                            }
-                            title={
-                              count > 0 ||
-                              category.product_count > 0
-                                ? "Reassign products before deleting this category."
-                                : "Delete category"
-                            }
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-
-            {!loading && categories.length === 0 && (
-              <p className="p-6 text-center text-sm text-gray-500">
-                No inventory categories found.
-              </p>
-            )}
-          </div>
-
-          <p className="mt-4 text-xs text-gray-500">
-            Categories assigned to products cannot be
-            deleted until those products are reassigned.
-          </p>
-        </section>
+        <div ref={categoriesRef}>
+          <CategoryManager
+            kind="inventory" categories={categories} busy={busy} loading={loading}
+            setBusy={setBusy}
+            onRefresh={async () => { setCategoryFilter(""); await loadData(); }}
+            onClose={() => setShowCategories(false)}
+          />
+        </div>
       )}
 
       {/* ADD / EDIT PRODUCT */}
@@ -1228,7 +924,7 @@ function AdminInventory() {
               setCategoryFilter(event.target.value)
             }
           >
-            <option value="All">All Categories</option>
+            <option value="">All Categories</option>
 
             {categories.map((category) => (
               <option

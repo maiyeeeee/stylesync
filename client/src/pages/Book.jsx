@@ -15,6 +15,7 @@ import {
 } from "react-icons/lu"
 
 import { BrandMark } from "../components/Brand"
+import { serviceGroups } from "../lib/services"
 
 const base = (
     import.meta.env.VITE_API_URL || "/api"
@@ -1984,32 +1985,15 @@ export default function Book() {
                                                     service
                                                 </option>
 
-                                                {services.map(
-                                                    (
-                                                        service,
-                                                    ) => (
-                                                        <option
-                                                            key={
-                                                                service.service_id
-                                                            }
-                                                            value={
-                                                                service.service_id
-                                                            }
-                                                        >
-                                                            {
-                                                                service.service
-                                                            }{" "}
-                                                            ·{" "}
-                                                            {service.duration_minutes ||
-                                                                60}{" "}
-                                                            min
-                                                            ·{" "}
-                                                            {peso(
-                                                                service.price,
-                                                            )}
-                                                        </option>
-                                                    ),
-                                                )}
+                                                {serviceGroups(services).map(group => (
+                                                    <optgroup key={group.key} label={group.name}>
+                                                        {group.services.map(service => (
+                                                            <option key={service.service_id} value={service.service_id}>
+                                                                {service.service} · {service.duration_minutes || 60} min · {peso(service.price)}
+                                                            </option>
+                                                        ))}
+                                                    </optgroup>
+                                                ))}
                                             </select>
                                         </Field>
 

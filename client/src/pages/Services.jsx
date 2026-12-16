@@ -6,7 +6,7 @@ import Navbar from "../components/Navbar"
 import Footer from "../components/Footer"
 import ServiceCard from "../components/ServiceCard"
 import { Button } from "../components/ui/button"
-import { categoryFor, useServices } from "../lib/services"
+import { categoriesFor, categoryFor, useServices } from "../lib/services"
 
 export default function Services() {
     const { services, loading, error, retry } = useServices()
@@ -83,17 +83,13 @@ function promotionForService(service) {
     const [params, setParams] = useSearchParams()
     const [search, setSearch] = useState("")
     const selected = params.get("category") || "all"
-    const categories = [
-        ...new Map(
-            services.map((service) => {
-                const category = categoryFor(service.category)
-                return [category.key, category]
-            }),
-        ).values(),
-    ]
+    const categories = categoriesFor(services)
+    // Old bookmarked theme links still work. New links identify the exact category.
+    const legacySelection = ["hair", "nail", "spa", "face", "other"].includes(selected)
     const filtered = services.filter(
         (service) =>
-            (selected === "all" || categoryFor(service.category).key === selected) &&
+            (selected === "all" || categoryFor(service.category).key === selected ||
+                (legacySelection && categoryFor(service.category).legacyKey === selected)) &&
             `${service.service} ${service.category} ${service.description || ""}`
                 .toLowerCase()
                 .includes(search.toLowerCase()),

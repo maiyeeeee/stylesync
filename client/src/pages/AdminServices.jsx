@@ -1,3 +1,4 @@
+import CategoryManager from "../components/CategoryManager"
 import { useConfirm } from "../components/ConfirmModal"
 import ServicePromotions from "../components/ServicePromotions";
 
@@ -195,6 +196,12 @@ async function request(
 
 function AdminServices() {
     const confirmAction = useConfirm()
+    const [managedCategories, setManagedCategories] = useState([])
+    const [showCategories, setShowCategories] = useState(false)
+    const categoryPanel = useRef(null)
+    useEffect(() => {
+        if (showCategories) categoryPanel.current?.scrollIntoView({ block: "start", behavior: "smooth" })
+    }, [showCategories])
     const [
         services,
         setServices,
@@ -311,16 +318,13 @@ function AdminServices() {
                 setLoadError("")
 
                 try {
-                    const data =
-                        await request(
-                            "/services",
-                            { signal },
-                        )
+                    const [data, categoryData] = await Promise.all([
+                        request("/services", { signal }),
+                        request("/services/categories", { signal }),
+                    ])
 
                     if (
-                        !Array.isArray(
-                            data,
-                        )
+                        !Array.isArray(data) || !Array.isArray(categoryData)
                     ) {
                         throw new Error(
                             "Invalid services response.",
@@ -333,9 +337,8 @@ function AdminServices() {
                         current ===
                             sequence.current
                     ) {
-                        setServices(
-                            data,
-                        )
+                        setServices(data)
+                        setManagedCategories(categoryData)
                     }
                 } catch (err) {
                     if (
@@ -448,6 +451,7 @@ function AdminServices() {
     function openForm(
         item = null,
     ) {
+        setShowCategories(false)
         setEditing(item)
 
         setForm(
@@ -699,6 +703,11 @@ function AdminServices() {
             return
         }
 
+        if (!managedCategories.some(category => category.name === form.category)) {
+            setError("Select an existing service category. Create one in Manage Categories if needed.")
+            return
+        }
+
         const duration = Number(
             form.duration_minutes,
         )
@@ -846,15 +855,7 @@ function AdminServices() {
         )
     }
 
-    const categories = [
-        ...new Set(
-            services.map(
-                (item) =>
-                    item.category ||
-                    "Uncategorized",
-            ),
-        ),
-    ].sort()
+    const categories = managedCategories.map(category => category.name).sort()
 
     const filtered =
         services.filter((item) => {
@@ -983,6 +984,13 @@ function AdminServices() {
                     </button>
 
                     {canManageServices && (
+                        <button type="button" className={buttonClass} disabled={blocked}
+                            onClick={() => { setShowForm(false); setEditing(null); setShowCategories(true); setError(""); setMessage("") }}>
+                            Manage Categories
+                        </button>
+                    )}
+
+                    {canManageServices && (
                         <button
                             type="button"
                             disabled={
@@ -1033,6 +1041,17 @@ function AdminServices() {
                 >
                     {message}
                 </p>
+            )}
+
+            {showCategories && canManageServices && (
+                <div ref={categoryPanel}>
+                    <CategoryManager
+                        kind="service" categories={managedCategories} busy={busy} loading={loading}
+                        setBusy={setBusy}
+                        onRefresh={async () => { setCategoryFilter(""); await loadServices() }}
+                        onClose={() => setShowCategories(false)}
+                    />
+                </div>
             )}
 
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -1368,19 +1387,16 @@ function AdminServices() {
                             </Field>
 
                             <Field label="Category">
-                                <input
-                                    name="category"
-                                    value={
-                                        form.category
-                                    }
-                                    onChange={
-                                        changeField
-                                    }
-                                    className={
-                                        inputClass
-                                    }
-                                    placeholder="For example, Hair or Nails"
-                                />
+                                <select name="category" value={form.category} onChange={changeField}
+                                    required className={inputClass}>
+                                    <option value="">Select category</option>
+                                    {managedCategories.map(category => (
+                                        <option key={category.category_id} value={category.name}>{category.name}</option>
+                                    ))}
+                                </select>
+                                {!managedCategories.length && (
+                                    <span className="mt-1 block text-xs text-purple-700">Create a category in Manage Categories first.</span>
+                                )}
                             </Field>
 
                             <Field label="Price (₱)">

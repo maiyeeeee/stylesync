@@ -12,9 +12,11 @@ import { BrandMark } from "../components/Brand"
 import Navbar from "../components/Navbar"
 import Footer from "../components/Footer"
 import { Button } from "../components/ui/button"
-import { serviceCategories } from "../lib/services"
+import { categoriesFor, useServices } from "../lib/services"
 
 export default function Home() {
+    const { services, loading, error, retry } = useServices()
+    const categories = categoriesFor(services)
     return (
         <div className="public-site">
             <Navbar />
@@ -114,22 +116,25 @@ export default function Home() {
                             </Link>
                         </div>
                     </div>
+                    {loading && <p role="status">Loading our service categories…</p>}
+                    {error && <p role="alert">Our service menu is temporarily unavailable. <button type="button" className="text-link" onClick={retry}>Try again</button></p>}
+                    {!loading && !error && categories.length === 0 && <p>Our service menu is being prepared. Contact the salon for available treatments.</p>}
                     <div className="category-grid">
-                        {serviceCategories.map((category, index) => (
+                        {categories.map((category, index) => (
                             <Link
-                                to={`/services?category=${category.key}`}
+                                to={`/services?category=${encodeURIComponent(category.key)}`}
                                 className="category-card"
                                 key={category.key}
                             >
                                 <div className="category-photo">
                                     <img src={category.image} alt={category.name} loading="lazy" />
-                                    <span className="category-number">0{index + 1}</span>
+                                    <span className="category-number">{String(index + 1).padStart(2, "0")}</span>
                                     <span className="category-arrow">
                                         <LuArrowUpRight />
                                     </span>
                                 </div>
                                 <h3>{category.name}</h3>
-                                <p>{category.description}</p>
+                                {category.description && <p>{category.description}</p>}
                             </Link>
                         ))}
                     </div>

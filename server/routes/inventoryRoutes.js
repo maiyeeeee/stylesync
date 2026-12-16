@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const db = require("../db");
 const promiseDb = db.promise();
+const { registerCategoryRoutes, lockCategories, resolveCategory } = require("../utils/categoryManagement");
 // ====================================
 // HELPERS
 // ====================================
@@ -121,163 +122,7 @@ function sendInventoryError(res, error) {
 /* ====================================
    INVENTORY CATEGORY CRUD
    ==================================== */
-function categoryName(value) {
-  const name = String(value ?? "").trim();
-  if (!name || name.length > 100) {
-    throw problem(
-      "Category name is required and must not exceed 100 characters."
-    );
-  }
-  return name;
-}
-// GET /inventory/categories
-router.get("/categories", async (req, res) => {
-  try {
-    const [rows] = await promiseDb.query(`
-      SELECT
-        c.category_id,
-        c.name,
-        COUNT(i.id) AS product_count
-      FROM inventory_categories c
-      LEFT JOIN inventory i
-        ON TRIM(i.category) = c.name
-      GROUP BY c.category_id, c.name
-      ORDER BY c.name
-    `);
-    res.json(rows);
-  } catch (error) {
-    sendInventoryError(res, error);
-  }
-});
-// POST /inventory/categories
-router.post("/categories", async (req, res) => {
-  try {
-    const name = categoryName(req.body?.name);
-    const [result] = await promiseDb.query(
-      `INSERT INTO inventory_categories (name)
-       VALUES (?)`,
-      [name]
-    );
-    res.status(201).json({
-      message: "Category added successfully.",
-      category_id: result.insertId,
-      name,
-    });
-  } catch (error) {
-    if (error.code === "ER_DUP_ENTRY") {
-      return res.status(409).json({
-        error: "This category already exists.",
-      });
-    }
-    sendInventoryError(res, error);
-  }
-});
-// PUT /inventory/categories/:id
-router.put("/categories/:id", async (req, res) => {
-  let connection;
-  let inTransaction = false;
-  try {
-    const id = positiveId(req.params.id, "Category");
-    const name = categoryName(req.body?.name);
-    connection = await promiseDb.getConnection();
-    await connection.beginTransaction();
-    inTransaction = true;
-    const [existing] = await connection.query(
-      `SELECT name
-       FROM inventory_categories
-       WHERE category_id = ?
-       FOR UPDATE`,
-      [id]
-    );
-    if (!existing.length) {
-      throw problem("Category not found.", 404);
-    }
-    const oldName = existing[0].name;
-    await connection.query(
-      `UPDATE inventory_categories
-       SET name = ?
-       WHERE category_id = ?`,
-      [name, id]
-    );
-    // Keep existing inventory.category text
-    // compatible with the new category table.
-    await connection.query(
-      `UPDATE inventory
-       SET category = ?
-       WHERE TRIM(category) = ?`,
-      [name, oldName]
-    );
-    await connection.commit();
-    inTransaction = false;
-    res.json({
-      message: "Category updated successfully.",
-      category_id: id,
-      name,
-    });
-  } catch (error) {
-    if (connection && inTransaction) {
-      await connection.rollback().catch(() => {});
-    }
-    if (error.code === "ER_DUP_ENTRY") {
-      return res.status(409).json({
-        error: "This category name already exists.",
-      });
-    }
-    sendInventoryError(res, error);
-  } finally {
-    connection?.release();
-  }
-});
-// DELETE /inventory/categories/:id
-router.delete("/categories/:id", async (req, res) => {
-  let connection;
-  let inTransaction = false;
-  try {
-    const id = positiveId(req.params.id, "Category");
-    connection = await promiseDb.getConnection();
-    await connection.beginTransaction();
-    inTransaction = true;
-    const [categories] = await connection.query(
-      `SELECT name
-       FROM inventory_categories
-       WHERE category_id = ?
-       FOR UPDATE`,
-      [id]
-    );
-    if (!categories.length) {
-      throw problem("Category not found.", 404);
-    }
-    const [usage] = await connection.query(
-      `SELECT COUNT(*) AS total
-       FROM inventory
-       WHERE TRIM(category) = ?`,
-      [categories[0].name]
-    );
-    if (Number(usage[0].total) > 0) {
-      throw problem(
-        "This category is used by products. Reassign those products before deleting it.",
-        409
-      );
-    }
-    await connection.query(
-      `DELETE FROM inventory_categories
-       WHERE category_id = ?`,
-      [id]
-    );
-    await connection.commit();
-    inTransaction = false;
-    res.json({
-      message: "Category deleted successfully.",
-    });
-  } catch (error) {
-    if (connection && inTransaction) {
-      await connection.rollback().catch(() => {});
-    }
-    sendInventoryError(res, error);
-  } finally {
-    connection?.release();
-  }
-});
+registerCategoryRoutes(router, promiseDb, "inventory");
 // ====================================
 // GET INVENTORY MOVEMENT HISTORY
 // ====================================
@@ -314,19 +159,20 @@ router.get("/", async (req, res) => {
   try {
     const [rows] = await promiseDb.query(`
       SELECT
-        id,
-        name,
-        category,
-        stock,
-        alertLevel,
-        price,
+        i.id,
+        i.name,
+        COALESCE(c.name, NULLIF(TRIM(i.category), ''), 'Uncategorized') AS category,
+        i.stock,
+        i.alertLevel,
+        i.price,
         CASE
           WHEN stock = 0 THEN 'Out of Stock'
           WHEN stock <= alertLevel THEN 'Low Stock'
           ELSE 'In Stock'
         END AS status
-      FROM inventory
-      ORDER BY name, category, id
+      FROM inventory i
+      LEFT JOIN inventory_categories c ON COALESCE(NULLIF(TRIM(i.category), ''), 'Uncategorized') = c.name
+      ORDER BY i.name, category, i.id
     `);
     res.json(rows);
   } catch (error) {
@@ -351,6 +197,8 @@ router.post("/", async (req, res) => {
     connection = await promiseDb.getConnection();
     await connection.beginTransaction();
     inTransaction = true;
+    await lockCategories(connection, "inventory");
+    product.category = await resolveCategory(connection, "inventory", product.category);
     // DATA QUALITY:
     // Prevent duplicate product names.
     await checkDuplicateProduct(
@@ -423,20 +271,26 @@ router.post("/", async (req, res) => {
 // DUPLICATE CHECK INCLUDED
 // ====================================
 router.put("/:id", async (req, res) => {
+  let connection;
   try {
     const id = positiveId(req.params.id);
     const product = productPayload(req.body);
+    connection = await promiseDb.getConnection();
+    await connection.beginTransaction();
+    await lockCategories(connection, "inventory");
+    product.category = await resolveCategory(connection, "inventory", product.category);
     // DATA QUALITY:
     // Ignore this product's own ID.
     await checkDuplicateProduct(
       product.name,
-      id
+      id,
+      connection
     );
     // IMPORTANT:
     // Do not update stock here.
     // Stock changes must use /:id/adjust
     // so every change appears in history.
-    const [result] = await promiseDb.query(
+    const [result] = await connection.query(
       `
       UPDATE inventory
       SET
@@ -466,11 +320,15 @@ router.put("/:id", async (req, res) => {
         404
       );
     }
+    await connection.commit();
     res.json({
       message: "Product updated successfully.",
     });
   } catch (error) {
+    if (connection) await connection.rollback().catch(() => {});
     return sendInventoryError(res, error);
+  } finally {
+    connection?.release();
   }
 });
 // ====================================
