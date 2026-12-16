@@ -1,0 +1,15 @@
+/* Scoped override for the original admin shell's generous 17px table spacing. */
+.admin-shell .admin-compact-table :where(td) {
+    padding-top: 10px;
+    padding-bottom: 10px;
+}
+.admin-shell .admin-compact-table :where(th) {
+    padding-top: 10px;
+    padding-bottom: 10px;
+    font-size: 11px;
+    letter-spacing: 0.025em;
+}
+.admin-shell .admin-compact-table details > summary:focus-visible {
+    outline: 2px solid #a855f7;
+    outline-offset: 3px;
+}

@@ -1,3 +1,5 @@
+import { DateScope, Pagination, StatusBadge, listControl, usePagination } from "../components/AdminListControls"
+import { bookingLabel, manilaDateKey, matchesDateScope, needsPaymentReview } from "../lib/adminList.mjs"
 import {
 
     useEffect,
@@ -52,35 +54,7 @@ const field =
 
     "block text-sm font-medium text-purple-900"
 
-const formatBookingNumber = (row) => {
-
-    const value = Number(
-
-        row?.booking_number,
-
-    )
-
-    if (
-
-        Number.isSafeInteger(value) &&
-
-        value > 0
-
-    ) {
-
-        return `#${String(value).padStart(
-
-            3,
-
-            "0",
-
-        )}`
-
-    }
-
-    return "#—"
-
-}
+const formatBookingNumber = row => bookingLabel(row?.booking_number, row?.appointment_id)
 
 const emptyPaymentForm = {
 
@@ -126,7 +100,8 @@ export default function AdminPaymentReview() {
 
     const [searchQuery, setSearchQuery] = useState("")
 
-    const [reviewFilter, setReviewFilter] = useState("All")
+    const [reviewFilter, setReviewFilter] = useState("Needs review")
+    const [dateScope, setDateScope] = useState("All")
 
     // Used to automatically scroll to the review panel
 
@@ -310,65 +285,28 @@ export default function AdminPaymentReview() {
 
 // ============================================
 
-const filteredRows = rows.filter((row) => {
-
-    const searchable = [
-
-        formatBookingNumber(row),
-
-        row.booking_number,
-
-        row.customer_name,
-
-        row.contact_number,
-
-        row.service,
-
-        row.submitted_reference,
-
-        row.payment_status,
-
-        row.appointment_status,
-
-    ]
-
-        .map((value) => String(value ?? "").toLowerCase())
-
-        .join(" ")
-
-    const matchesSearch = searchable.includes(
-
-        searchQuery.trim().toLowerCase()
-
-    )
-
-    const needsReview =
-
-        row.payment_status === "Awaiting Verification" ||
-
-        (
-
-            row.payment_status === "Verified" &&
-
-            ["Pending", "Pending Validation"].includes(
-
-                row.appointment_status
-
-            )
-
-        )
-
-    const matchesFilter =
-
-        reviewFilter === "All" ||
-
+const today = manilaDateKey()
+const filteredRows = rows.filter(row => {
+    const term = searchQuery.trim().toLowerCase()
+    const matchesSearch = [formatBookingNumber(row), row.booking_number, row.appointment_id, row.customer_name,
+        row.contact_number, row.service, row.submitted_reference, row.payment_status, row.appointment_status]
+        .map(value => String(value ?? "").toLowerCase()).join(" ").includes(term)
+    const needsReview = needsPaymentReview(row)
+    const matchesFilter = reviewFilter === "All" ||
         (reviewFilter === "Needs review" && needsReview) ||
+        (reviewFilter === "Reviewed" && !needsReview) ||
+        (reviewFilter === "Verified" && row.payment_status === "Verified") ||
+        (reviewFilter === "Rejected" && row.payment_status === "Rejected")
+    return matchesSearch && matchesFilter && matchesDateScope(row.appointment_date, dateScope, today)
+}).sort((a, b) => Number(needsPaymentReview(b)) - Number(needsPaymentReview(a)))
 
-        (reviewFilter === "Reviewed" && !needsReview)
-
-    return matchesSearch && matchesFilter
-
-})
+const paging = usePagination(filteredRows, JSON.stringify([searchQuery, reviewFilter, dateScope]))
+const paymentCounts = [
+    { label: "Total payments", value: rows.length, filter: "All", color: "text-purple-800", detail: "All dates" },
+    { label: "Needs review", value: rows.filter(needsPaymentReview).length, filter: "Needs review", color: "text-amber-800", detail: "Payment or appointment decision" },
+    { label: "Verified payments", value: rows.filter(row => row.payment_status === "Verified").length, filter: "Verified", color: "text-emerald-800", detail: "Deposit verified" },
+    { label: "Rejected payments", value: rows.filter(row => row.payment_status === "Rejected").length, filter: "Rejected", color: "text-red-800", detail: "Deposit rejected" },
+]
 
 // ============================================
 
@@ -1208,15 +1146,9 @@ const filteredRows = rows.filter((row) => {
 
                     <div>
 
-                        <p className="eyebrow">
-
-                            DEPOSITS AWAITING YOU
-
-                        </p>
-
                         <h1>
 
-                            Confirm what has arrived.
+                            Payment review
 
                         </h1>
 
@@ -2342,322 +2274,81 @@ const filteredRows = rows.filter((row) => {
 
             )}
 
-            {/* PAYMENT REVIEW SEARCH AND FILTER */}
-
-    <div className="rounded-2xl border border-purple-100 bg-white p-5 shadow-sm">
-
-    <div className="flex flex-col gap-4 md:flex-row md:items-end">
-
-        <div className="flex-1">
-
-            <label
-
-                htmlFor="payment-review-search"
-
-                className="mb-2 block text-sm font-semibold text-purple-950"
-
-            >
-
-                Search payments
-
-            </label>
-
-            <input
-
-                id="payment-review-search"
-
-                type="search"
-
-                value={searchQuery}
-
-                onChange={(event) =>
-
-                    setSearchQuery(event.target.value)
-
-                }
-
-                placeholder="Booking #, customer, service, or payment reference"
-
-                className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-purple-400 focus:ring-2 focus:ring-purple-100"
-
-            />
-
-        </div>
-
-        <div className="w-full md:w-56">
-
-            <label
-
-                htmlFor="payment-review-filter"
-
-                className="mb-2 block text-sm font-semibold text-purple-950"
-
-            >
-
-                Review status
-
-            </label>
-
-            <select
-
-                id="payment-review-filter"
-
-                value={reviewFilter}
-
-                onChange={(event) =>
-
-                    setReviewFilter(event.target.value)
-
-                }
-
-                className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-purple-400 focus:ring-2 focus:ring-purple-100"
-
-            >
-
-                <option value="All">All payments</option>
-
-                <option value="Needs review">Needs review</option>
-
-                <option value="Reviewed">Reviewed</option>
-
-            </select>
-
-        </div>
-
-    </div>
-
-    <p className="mt-3 text-xs text-gray-500">
-
-        Showing {filteredRows.length} of {rows.length} payment records.
-
-    </p>
-
-</div>
-
-            <div className="overflow-x-auto rounded-2xl border border-purple-100 bg-white p-5 shadow-sm">
-
-                <table className="w-full min-w-[900px] text-left text-sm">
-
-                    <thead>
-
-                        <tr>
-
-                            {[
-
-                                "Booking",
-
-                                "Service / date",
-
-                                "Deposit",
-
-                                "Reference",
-
-                                "Payment",
-
-                                "Appointment",
-
-                                "Payment Review",
-
-                            ].map(
-
-                                (
-
-                                    heading,
-
-                                ) => (
-
-                                    <th
-
-                                        className="p-3 text-gray-500"
-
-                                        key={
-
-                                            heading
-
-                                        }
-
-                                    >
-
-                                        {heading}
-
-                                    </th>
-
-                                ),
-
-                            )}
-
-                        </tr>
-
-                    </thead>
-
-                    <tbody className="divide-y divide-purple-100">
-
-                        {filteredRows.map(
-
-                            (
-
-                                row,
-
-                            ) => (
-
-                                <tr
-
-                                    key={
-
-                                        row.deposit_id
-
-                                    }
-
-                                >
-
-                                    <td className="p-3">
-
-                                        {formatBookingNumber(row)}
-
-                                        {" · "}
-
-                                        {row.customer_name}
-
-                                        <br />
-
-                                        {row.contact_number}
-
+            <section aria-label="Payment summary" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                {paymentCounts.map(card => (
+                    <button type="button" key={card.filter} aria-pressed={reviewFilter === card.filter}
+                        onClick={() => { setReviewFilter(card.filter); setDateScope("All"); setSearchQuery("") }}
+                        className={`rounded-2xl border bg-white p-4 text-left shadow-sm hover:border-purple-300 focus-visible:outline-2 focus-visible:outline-purple-500 ${reviewFilter === card.filter ? "border-purple-500 ring-1 ring-purple-200" : "border-purple-100"}`}>
+                        <p className="text-sm font-medium text-gray-600">{card.label}</p>
+                        <p className={`mt-2 text-2xl font-bold tabular-nums ${card.color}`}>{loading ? "…" : card.value}</p>
+                        <p className="mt-1 text-xs text-gray-500">{card.detail}</p>
+                    </button>
+                ))}
+            </section>
+            <section className="min-w-0 overflow-hidden rounded-2xl border border-purple-100 bg-white shadow-sm">
+                <div className="space-y-3 p-4 md:p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h2 className="text-lg font-bold text-purple-950">Deposit records</h2>
+                            <p className="text-xs text-gray-500">{filteredRows.length} of {rows.length} payments</p>
+                        </div>
+                        <button type="button" className="text-sm font-semibold text-purple-700 hover:underline"
+                            onClick={() => { setSearchQuery(""); setReviewFilter("All"); setDateScope("All") }}>Show all payments</button>
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(220px,2fr)_1fr_1fr]">
+                        <input type="search" aria-label="Search payments" className={listControl} value={searchQuery}
+                            onChange={e => setSearchQuery(e.target.value)} placeholder="Booking, customer, service, or reference…" />
+                        <select aria-label="Review status" value={reviewFilter} className={listControl} onChange={e => setReviewFilter(e.target.value)}>
+                            <option value="Needs review">Needs review</option>
+                            <option value="All">All payments</option>
+                            <option value="Verified">Verified payments</option>
+                            <option value="Rejected">Rejected payments</option>
+                            <option value="Reviewed">Reviewed</option>
+                        </select>
+                        <DateScope value={dateScope} onChange={setDateScope} />
+                    </div>
+                </div>
+                <div className="overflow-x-auto">
+                    <table className="admin-compact-table w-full min-w-[790px] text-left text-sm">
+                        <thead className="border-y border-purple-100 bg-purple-50 text-purple-950">
+                            <tr>{["Booking / customer", "Service / date", "Deposit / reference", "Payment", "Appointment", "Action"].map(heading => (
+                                <th key={heading} scope="col" className="px-3 py-3 text-xs font-semibold">{heading}</th>
+                            ))}</tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100">
+                            {paging.items.map(row => (
+                                <tr key={row.deposit_id} className="hover:bg-purple-50/40">
+                                    <td className="px-3 py-3 align-top">
+                                        <p className="text-xs font-semibold text-purple-700">{formatBookingNumber(row)}</p>
+                                        <p className="mt-1 font-semibold text-gray-900">{row.customer_name}</p>
+                                        <p className="mt-1 text-xs text-gray-500">{row.contact_number || "No contact"}</p>
                                     </td>
-
-                                    <td className="p-3">
-
-                                        {row.service}
-
-                                        <br />
-
-                                        {row.appointment_date}
-
+                                    <td className="px-3 py-3 align-top">
+                                        <p className="font-medium text-gray-800">{row.service}</p>
+                                        <p className="mt-1 text-xs text-gray-500">{manilaDateKey(row.appointment_date || "") || "Date not recorded"}</p>
                                     </td>
-
-                                    <td className="p-3">
-
-                                        {peso(
-
-                                            row.required_amount,
-
-                                        )}
-
+                                    <td className="px-3 py-3 align-top">
+                                        <p className="font-semibold tabular-nums text-purple-950">{peso(row.required_amount)}</p>
+                                        <p className="mt-1 max-w-[160px] break-all text-xs text-gray-600">Ref: {row.submitted_reference || "—"}</p>
                                     </td>
-
-                                    <td className="p-3">
-
-                                        {row.submitted_reference ||
-
-                                            "—"}
-
-                                    </td>
-
-                                    <td className="p-3">
-
-                                        {row.payment_status}
-
-                                    </td>
-
-                                    <td className="p-3">
-
-                                        {row.appointment_status ||
-
-                                            "—"}
-
-                                    </td>
-
-                                    <td className="p-3">
-
-                                        <Button
-
-                                            type="button"
-
-                                            size="sm"
-
-                                            variant="secondary"
-
-                                            disabled={
-
-                                                busy ||
-
-                                                loading
-
-                                            }
-
-                                            onClick={() =>
-
-                                                openReview(
-
-                                                    row,
-
-                                                )
-
-                                            }
-
-                                        >
-
-                                            {row.payment_status ===
-
-                                            "Awaiting Verification"
-
-                                                ? "Review Payment"
-
-                                                : row.payment_status ===
-
-                                                        "Verified" &&
-
-                                                    row.appointment_status ===
-
-                                                        "Pending"
-
-                                                  ? "Complete Appointment Review"
-
-                                                  : "View Details"}
-
+                                    <td className="px-3 py-3 align-top"><StatusBadge value={row.payment_status} /></td>
+                                    <td className="px-3 py-3 align-top"><StatusBadge value={row.appointment_status} /></td>
+                                    <td className="px-3 py-3 align-top">
+                                        <Button type="button" size="sm" variant={needsPaymentReview(row) ? "default" : "secondary"}
+                                            disabled={busy || loading} onClick={() => openReview(row)}>
+                                            {row.payment_status === "Awaiting Verification" ? "Review payment" : needsPaymentReview(row) ? "Review appointment" : "View details"}
                                         </Button>
-
                                     </td>
-
                                 </tr>
-
-                            ),
-
-                        )}
-
-                        {!filteredRows.length && (
-
-                            <tr>
-
-                                <td
-
-                                    colSpan={
-
-                                        7
-
-                                    }
-
-                                    className="p-8 text-center text-gray-500"
-
-                                >
-
-                                    {loading
-
-                                        ? "Loading…"
-
-                                        : rows.length ? "No payments match your search or filter." : "No submitted payments yet."}
-
-                                </td>
-
-                            </tr>
-
-                        )}
-
-                    </tbody>
-
-                </table>
-
-            </div>
-
+                            ))}
+                            {!filteredRows.length && <tr><td colSpan={6} className="p-8 text-center text-gray-500">
+                                {loading ? "Loading…" : rows.length ? reviewFilter === "Needs review" && !searchQuery && dateScope === "All" ? "No payments or appointments need review. See all payments for history." : "No payments match your filters." : "No submitted payments yet."}
+                            </td></tr>}
+                        </tbody>
+                    </table>
+                </div>
+                <Pagination paging={paging} label="payments" />
+            </section>
         </div>
 
     )

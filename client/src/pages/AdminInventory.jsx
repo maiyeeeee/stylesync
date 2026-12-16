@@ -1,3 +1,4 @@
+import { Pagination, RowActions, usePagination } from "../components/AdminListControls"
 import CategoryManager from "../components/CategoryManager"
 import { useConfirm } from "../components/ConfirmModal"
 
@@ -544,6 +545,9 @@ function AdminInventory() {
     );
   });
 
+  const productPaging = usePagination(filteredProducts, JSON.stringify([search, categoryFilter, stockFilter]));
+  const movementPaging = usePagination(filteredMovements, JSON.stringify([historyMonth, historyDate, historyType, historySearch]));
+
   const totalQuantity = products.reduce(
     (sum, product) =>
       sum + Number(product.stock || 0),
@@ -953,7 +957,7 @@ function AdminInventory() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[850px] text-left text-sm">
+          <table className="admin-compact-table w-full min-w-[640px] text-left text-sm">
             <thead className="bg-purple-50 text-purple-950">
               <tr>
                 <th className="p-3">Product</th>
@@ -968,7 +972,7 @@ function AdminInventory() {
             </thead>
 
             <tbody>
-              {filteredProducts.map((product) => (
+              {productPaging.items.map((product) => (
                 <tr
                   key={product.id}
                   className="border-b"
@@ -1003,43 +1007,11 @@ function AdminInventory() {
 
                   {canManage && (
                     <td className="p-3">
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
-                          disabled={busy}
-                          onClick={() =>
-                            openAdjustment(
-                              product,
-                              "Stock In"
-                            )
-                          }
-                        >
-                          Stock Movement
-                        </button>
-
-                        <button
-                          type="button"
-                          className="rounded-lg bg-purple-50 px-3 py-2 text-purple-700"
-                          disabled={busy}
-                          onClick={() =>
-                            openEditProduct(product)
-                          }
-                        >
-                          Edit
-                        </button>
-
-                        <button
-                          type="button"
-                          className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-600 transition hover:bg-rose-100"
-                          disabled={busy}
-                          onClick={() =>
-                            deleteProduct(product)
-                          }
-                        >
-                          Delete
-                        </button>
-                      </div>
+                      <RowActions actions={[
+                        { label: "Stock movement", disabled: busy, onClick: () => openAdjustment(product, "Stock In") },
+                        { label: "Edit product", disabled: busy, onClick: () => openEditProduct(product) },
+                        { label: "Delete product", danger: true, disabled: busy, onClick: () => deleteProduct(product) },
+                      ]} />
                     </td>
                   )}
                 </tr>
@@ -1053,6 +1025,7 @@ function AdminInventory() {
             </p>
           )}
         </div>
+        <Pagination paging={productPaging} label="products" />
       </section>
 
       {/* STOCK MOVEMENT FORM */}
@@ -1301,7 +1274,7 @@ function AdminInventory() {
         </button>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[900px] text-left text-sm">
+          <table className="admin-compact-table w-full min-w-[720px] text-left text-sm">
             <thead className="bg-purple-50 text-purple-950">
               <tr>
                 <th className="p-3">Date</th>
@@ -1314,7 +1287,7 @@ function AdminInventory() {
             </thead>
 
             <tbody>
-              {filteredMovements.map((movement) => {
+              {movementPaging.items.map((movement) => {
                 const change = Number(
                   movement.quantity_change
                 );
@@ -1362,6 +1335,7 @@ function AdminInventory() {
             )}
         </div>
 
+        <Pagination paging={movementPaging} label="movements" />
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
           <p>Showing <strong className="text-purple-800">{filteredMovements.length}</strong> of {movements.length} movement records.</p>
           <p>Inventory changes are recorded for audit purposes.</p>

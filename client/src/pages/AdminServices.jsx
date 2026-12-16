@@ -1,3 +1,4 @@
+import { Pagination, RowActions, StatusBadge, disclosureClass, listControl, usePagination } from "../components/AdminListControls"
 import CategoryManager from "../components/CategoryManager"
 import { useConfirm } from "../components/ConfirmModal"
 import ServicePromotions from "../components/ServicePromotions";
@@ -128,7 +129,7 @@ function ServiceImage({
 
     const size = large
         ? "h-24 w-24"
-        : "h-14 w-14"
+        : "h-11 w-11"
 
     if (
         !src ||
@@ -136,9 +137,11 @@ function ServiceImage({
     ) {
         return (
             <div
-                className={`${size} flex shrink-0 items-center justify-center rounded-xl bg-purple-50 p-2 text-center text-xs text-purple-500`}
+                role="img" aria-label="No service image"
+                title="No service image"
+                className={`${size} flex shrink-0 items-center justify-center rounded-xl bg-purple-50 p-1 text-center text-xs text-purple-600`}
             >
-                No image
+                {large ? "No image" : "—"}
             </div>
         )
     }
@@ -890,6 +893,8 @@ function AdminServices() {
             )
         })
 
+    const paging = usePagination(filtered, JSON.stringify([search, categoryFilter, statusFilter, capacityDay]))
+
     const configuredForDay =
         services.filter((item) => {
             const capacity =
@@ -1548,473 +1553,93 @@ function AdminServices() {
                 </section>
             )}
 
-            <section
-                ref={serviceListRef}
-                className="scroll-mt-24 min-w-0 overflow-hidden rounded-2xl border border-purple-100 bg-white shadow-sm"
-            >
-                <div className="flex flex-wrap items-center justify-between gap-4 p-5">
+            <section ref={serviceListRef} className="scroll-mt-24 min-w-0 overflow-hidden rounded-2xl border border-purple-100 bg-white shadow-sm">
+                <div className="flex flex-col gap-4 p-4 md:p-5">
                     <div>
-                        <h3 className="text-lg font-bold text-purple-950">
-                            Service list
-                        </h3>
-
-                        <p className="mt-1 text-xs text-gray-500">
-                            {loading
-                                ? "Loading…"
-                                : `${filtered.length} of ${services.length} services`}
-                        </p>
+                        <h3 className="text-lg font-bold text-purple-950">Service list</h3>
+                        <p className="mt-1 text-xs text-gray-500">{loading ? "Loading…" : `${filtered.length} of ${services.length} services`}</p>
                     </div>
-
-                    <div className="flex w-full flex-col gap-2 lg:w-auto lg:flex-row">
-                        <input
-                            type="search"
-                            aria-label="Search services"
-                            placeholder="Search service or category…"
-                            value={search}
-                            onChange={(
-                                event,
-                            ) =>
-                                setSearch(
-                                    event
-                                        .target
-                                        .value,
-                                )
-                            }
-                            className={
-                                inputClass
-                            }
-                        />
-
-                        <select
-                            aria-label="Filter category"
-                            value={
-                                categoryFilter
-                            }
-                            onChange={(
-                                event,
-                            ) =>
-                                setCategoryFilter(
-                                    event
-                                        .target
-                                        .value,
-                                )
-                            }
-                            className={
-                                inputClass
-                            }
-                        >
-                            <option value="">
-                                All categories
-                            </option>
-
-                            {categories.map(
-                                (category) => (
-                                    <option
-                                        key={
-                                            category
-                                        }
-                                    >
-                                        {
-                                            category
-                                        }
-                                    </option>
-                                ),
-                            )}
+                    <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(220px,2fr)_1fr_1fr_1fr]">
+                        <input type="search" aria-label="Search services" placeholder="Search service or category…" value={search} onChange={e => setSearch(e.target.value)} className={listControl} />
+                        <select aria-label="Filter category" value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)} className={listControl}>
+                            <option value="">All categories</option>
+                            {categories.map(category => <option key={category}>{category}</option>)}
                         </select>
-
-                        <select
-                            aria-label="Filter availability"
-                            value={
-                                statusFilter
-                            }
-                            onChange={(
-                                event,
-                            ) =>
-                                setStatusFilter(
-                                    event
-                                        .target
-                                        .value,
-                                )
-                            }
-                            className={
-                                inputClass
-                            }
-                        >
-                            <option value="All">
-                                All statuses
-                            </option>
-
-                            <option>
-                                Available
-                            </option>
-
-                            <option>
-                                Unavailable
-                            </option>
+                        <select aria-label="Filter availability" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className={listControl}>
+                            <option value="All">All statuses</option>
+                            <option>Available</option>
+                            <option>Unavailable</option>
                         </select>
-
-                        <select
-                            aria-label="Choose weekday for client capacity"
-                            value={
-                                capacityDay
-                            }
-                            onChange={(
-                                event,
-                            ) =>
-                                setCapacityDay(
-                                    Number(
-                                        event
-                                            .target
-                                            .value,
-                                    ),
-                                )
-                            }
-                            className={
-                                inputClass
-                            }
-                        >
-                            {dayNames.map(
-                                (
-                                    day,
-                                    index,
-                                ) => (
-                                    <option
-                                        key={
-                                            day
-                                        }
-                                        value={
-                                            index
-                                        }
-                                    >
-                                        {day}{" "}
-                                        capacity
-                                    </option>
-                                ),
-                            )}
+                        <select aria-label="Choose weekday for client capacity" value={capacityDay} onChange={e => setCapacityDay(Number(e.target.value))} className={listControl}>
+                            {dayNames.map((day, index) => <option key={day} value={index}>{day} capacity</option>)}
                         </select>
                     </div>
                 </div>
-
                 <div className="overflow-x-auto">
-                    <table className="w-full min-w-[1180px] text-left text-sm">
+                    <table className="admin-compact-table w-full min-w-[780px] text-left text-sm">
                         <thead className="border-y border-purple-100 bg-purple-50 text-purple-900">
-                            <tr>
-                                {[
-                                    "Service",
-                                    "Category",
-                                    "Price",
-                                    "Duration",
-                                    "Qualified specialists",
-
-                                    `${dayNames[capacityDay]} limits`,
-
-                                    "Status",
-                                    "Actions",
-                                ].map(
-                                    (
-                                        label,
-                                    ) => (
-                                        <th
-                                            key={
-                                                label
-                                            }
-                                            scope="col"
-                                            className="px-5 py-3 text-xs font-semibold"
-                                        >
-                                            {
-                                                label
-                                            }
-                                        </th>
-                                    ),
-                                )}
-                            </tr>
+                            <tr>{["Service / category", "Price / duration", "Specialists", `${dayNames[capacityDay]} capacity`, "Status", "Actions"].map(label =>
+                                <th key={label} scope="col" className="px-3 py-3 text-xs font-semibold">{label}</th>
+                            )}</tr>
                         </thead>
-
-                        <tbody>
-                            {!filtered.length && (
-                                <tr>
-                                    <td
-                                        colSpan={
-                                            8
-                                        }
-                                        className="px-5 py-8 text-center text-gray-500"
-                                    >
-                                        {loading
-                                            ? "Loading services…"
-                                            : loadError
-                                              ? "Services could not be loaded."
-                                              : "No matching services."}
+                        <tbody className="divide-y divide-gray-100">
+                            {!filtered.length && <tr><td colSpan={6} className="p-8 text-center text-gray-500">{loading ? "Loading services…" : loadError ? "Services could not be loaded." : "No matching services."}</td></tr>}
+                            {paging.items.map(item => {
+                                const capacity = item.capacity_by_day?.find(day => Number(day.day_number) === Number(capacityDay))
+                                const staffEstimate = Number(capacity?.schedule_capacity || 0)
+                                const ownerLimit = capacity?.owner_limit
+                                const hasOwnerLimit = ownerLimit !== null && ownerLimit !== undefined
+                                const effective = Number(capacity?.effective_capacity || 0)
+                                const scheduledStaff = Number(capacity?.scheduled_staff || 0)
+                                const count = Number(item.qualified_staff_count || 0)
+                                const actions = [
+                                    ...(isOwner ? [{ label: "Set limits", disabled: blocked, onClick: () => openLimits(item) }] : []),
+                                    ...(canManageServices ? [
+                                        { label: "Edit service", disabled: blocked, onClick: () => openForm(item) },
+                                        { label: "Delete service", danger: true, disabled: blocked, onClick: () => deleteService(item) },
+                                    ] : []),
+                                ]
+                                return <tr key={serviceId(item)} className="hover:bg-purple-50/40">
+                                    <td className="px-3 py-3 align-top">
+                                        <div className="flex items-center gap-3">
+                                            <ServiceImage src={imageUrl(item.image_url)} />
+                                            <div className="min-w-0">
+                                                <p className="font-semibold text-gray-900">{item.service || item.name}</p>
+                                                <p className="mt-1 text-xs text-gray-500">{item.category || "Uncategorized"}</p>
+                                            </div>
+                                        </div>
                                     </td>
+                                    <td className="whitespace-nowrap px-3 py-3 align-top">
+                                        <p className="font-semibold tabular-nums text-purple-950">{money(item.price)}</p>
+                                        <p className="mt-1 text-xs text-gray-600">{item.duration_minutes ? `${item.duration_minutes} min` : item.duration || "Not set"}</p>
+                                    </td>
+                                    <td className="px-3 py-3 align-top">
+                                        {count || item.qualified_staff_names ? <details className="max-w-[190px]">
+                                            <summary className={disclosureClass}>{count} active</summary>
+                                            <p className="mt-2 break-words text-xs leading-relaxed text-gray-600">{item.qualified_staff_names || "Names not recorded"}</p>
+                                        </details> : <span className="text-xs text-amber-800">None assigned</span>}
+                                    </td>
+                                    <td className="px-3 py-3 align-top">
+                                        {hasOwnerLimit ? <p className="font-semibold text-purple-950">Effective limit: {effective}</p> : <p className="text-sm font-semibold text-amber-800">Owner limit not set</p>}
+                                        {hasOwnerLimit && scheduledStaff === 0 && <p className="mt-1 text-xs font-semibold text-red-700">Bookings blocked: no qualified staff</p>}
+                                        {hasOwnerLimit && scheduledStaff > 0 && Number(ownerLimit) > staffEstimate && <p className="mt-1 text-xs font-semibold text-amber-800">Owner limit exceeds staff capacity</p>}
+                                        <details className="mt-1">
+                                            <summary className="cursor-pointer text-xs font-medium text-purple-700">Capacity details</summary>
+                                            <dl className="mt-2 space-y-1 text-xs text-gray-600">
+                                                <div>Owner limit: {hasOwnerLimit ? Number(ownerLimit) : "Not set"}</div>
+                                                <div>Staff estimate: {staffEstimate}</div>
+                                                <div>Scheduled specialists: {scheduledStaff}</div>
+                                            </dl>
+                                        </details>
+                                    </td>
+                                    <td className="px-3 py-3 align-top"><StatusBadge value={item.status} /></td>
+                                    <td className="px-3 py-3 align-top"><RowActions actions={actions} /></td>
                                 </tr>
-                            )}
-
-                            {filtered.map(
-                                (item) => {
-                                    const capacity =
-                                        item.capacity_by_day?.find(
-                                            (
-                                                day,
-                                            ) =>
-                                                Number(
-                                                    day.day_number,
-                                                ) ===
-                                                Number(
-                                                    capacityDay,
-                                                ),
-                                        )
-
-                                    const scheduleCapacity =
-                                        Number(
-                                            capacity?.schedule_capacity ||
-                                                0,
-                                        )
-
-                                    const ownerLimit =
-                                        capacity?.owner_limit
-
-                                    const hasOwnerLimit =
-                                        ownerLimit !==
-                                            null &&
-                                        ownerLimit !==
-                                            undefined
-
-                                    const effectiveCapacity =
-                                        Number(
-                                            capacity?.effective_capacity ||
-                                                0,
-                                        )
-
-                                    const scheduledStaff =
-                                        Number(
-                                            capacity?.scheduled_staff ||
-                                                0,
-                                        )
-
-                                    return (
-                                        <tr
-                                            key={serviceId(
-                                                item,
-                                            )}
-                                            className="border-b border-gray-100 hover:bg-purple-50"
-                                        >
-                                            <td className="px-5 py-4 align-middle">
-                                                <div className="flex items-center gap-3">
-                                                    <ServiceImage
-                                                        src={imageUrl(
-                                                            item.image_url,
-                                                        )}
-                                                    />
-
-                                                    <span className="font-semibold text-gray-900">
-                                                        {item.service ||
-                                                            item.name}
-                                                    </span>
-                                                </div>
-                                            </td>
-
-                                            <td className="px-5 py-4 align-middle text-gray-600">
-                                                {item.category ||
-                                                    "Uncategorized"}
-                                            </td>
-
-                                            <td className="whitespace-nowrap px-5 py-4 align-middle font-semibold text-purple-900">
-                                                {money(
-                                                    item.price,
-                                                )}
-                                            </td>
-
-                                            <td className="whitespace-nowrap px-5 py-4 align-middle text-gray-600">
-                                                {item.duration_minutes
-                                                    ? `${item.duration_minutes} min`
-                                                    : item.duration ||
-                                                      "Not set"}
-                                            </td>
-
-                                            <td className="px-5 py-4 align-middle text-gray-600">
-                                                <p className="font-semibold text-gray-800">
-                                                    {Number(
-                                                        item.qualified_staff_count ||
-                                                            0,
-                                                    )}{" "}
-                                                    active
-                                                </p>
-
-                                                <p className="mt-1 max-w-[220px] text-xs leading-relaxed text-gray-500">
-                                                    {item.qualified_staff_names ||
-                                                        "No qualified specialist assigned"}
-                                                </p>
-                                            </td>
-
-                                            <td className="px-5 py-4 align-middle">
-                                                {hasOwnerLimit ? (
-                                                    <>
-                                                        <p className="font-bold text-purple-900">
-                                                            Owner
-                                                            limit:{" "}
-                                                            {Number(
-                                                                ownerLimit,
-                                                            )}
-                                                        </p>
-
-                                                        <p className="mt-1 text-xs text-gray-500">
-                                                            {
-                                                                scheduledStaff
-                                                            }{" "}
-                                                            qualified
-                                                            staff
-                                                            scheduled;
-                                                            staff
-                                                            estimate:{" "}
-                                                            {
-                                                                scheduleCapacity
-                                                            }
-                                                            ;
-                                                            effective
-                                                            limit:{" "}
-                                                            {
-                                                                effectiveCapacity
-                                                            }
-                                                        </p>
-
-                                                        {scheduledStaff ===
-                                                            0 && (
-                                                            <p className="mt-1 text-xs font-semibold text-red-700">
-                                                                No
-                                                                qualified
-                                                                available
-                                                                staff.
-                                                                Bookings
-                                                                are
-                                                                blocked.
-                                                            </p>
-                                                        )}
-
-                                                        {scheduledStaff >
-                                                            0 &&
-                                                            Number(
-                                                                ownerLimit,
-                                                            ) >
-                                                                scheduleCapacity && (
-                                                                <p className="mt-1 text-xs font-semibold text-amber-700">
-                                                                    Owner
-                                                                    limit
-                                                                    exceeds
-                                                                    current
-                                                                    staff
-                                                                    capacity.
-                                                                </p>
-                                                            )}
-                                                    </>
-                                                ) : (
-                                                    <>
-                                                        <p className="text-xs font-semibold text-amber-700">
-                                                            Owner
-                                                            limit
-                                                            not
-                                                            set
-                                                        </p>
-
-                                                        <p className="mt-1 text-xs text-gray-500">
-                                                            Staff
-                                                            estimate:{" "}
-                                                            {
-                                                                scheduleCapacity
-                                                            }{" "}
-                                                            (
-                                                            {
-                                                                scheduledStaff
-                                                            }{" "}
-                                                            specialist
-                                                            {scheduledStaff ===
-                                                            1
-                                                                ? ""
-                                                                : "s"}
-                                                            )
-                                                        </p>
-                                                    </>
-                                                )}
-                                            </td>
-
-                                            <td className="px-5 py-4 align-middle">
-                                                <span
-                                                    className={`inline-flex whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${
-                                                        item.status ===
-                                                        "Available"
-                                                            ? "bg-green-100 text-green-800"
-                                                            : "bg-gray-100 text-gray-600"
-                                                    }`}
-                                                >
-                                                    {item.status ||
-                                                        "Not set"}
-                                                </span>
-                                            </td>
-
-                                            <td className="px-5 py-4 align-middle">
-                                                <div className="flex gap-2">
-                                                    {isOwner && (
-                                                        <button
-                                                            type="button"
-                                                            disabled={
-                                                                blocked
-                                                            }
-                                                            onClick={() =>
-                                                                openLimits(
-                                                                    item,
-                                                                )
-                                                            }
-                                                            className={
-                                                                buttonClass
-                                                            }
-                                                        >
-                                                            Set
-                                                            limits
-                                                        </button>
-                                                    )}
-
-                                                    {canManageServices && (
-                                                        <>
-                                                            <button
-                                                                type="button"
-                                                                disabled={
-                                                                    blocked
-                                                                }
-                                                                onClick={() =>
-                                                                    openForm(
-                                                                        item,
-                                                                    )
-                                                                }
-                                                                className={
-                                                                    buttonClass
-                                                                }
-                                                            >
-                                                                Edit
-                                                            </button>
-
-                                                            <button
-                                                                type="button"
-                                                                disabled={
-                                                                    blocked
-                                                                }
-                                                                onClick={() =>
-                                                                    deleteService(
-                                                                        item,
-                                                                    )
-                                                                }
-                                                                className="rounded-xl border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-40"
-                                                            >
-                                                                Delete
-                                                            </button>
-                                                        </>
-                                                    )}
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    )
-                                },
-                            )}
+                            })}
                         </tbody>
                     </table>
                 </div>
+                <Pagination paging={paging} label="services" />
             </section>
 {/* SERVICE PROMOTIONS SECTION */}
             <ServicePromotions

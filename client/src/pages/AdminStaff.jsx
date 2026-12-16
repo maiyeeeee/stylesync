@@ -1,3 +1,5 @@
+import { Pagination, disclosureClass, usePagination } from "../components/AdminListControls"
+import { manilaWeekday } from "../lib/adminList.mjs"
 import { useConfirm } from "../components/ConfirmModal"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
@@ -269,6 +271,9 @@ function AdminStaff() {
       return matchesSearch && matchesStatus
     })
   }, [search, staff, statusFilter])
+
+  const paging = usePagination(filteredStaff, JSON.stringify([search, statusFilter]))
+  const todayWeekday = manilaWeekday()
 
   const metrics = useMemo(() => {
     const active = staff.filter(
@@ -1279,10 +1284,11 @@ function AdminStaff() {
             </p>
           </div>
         ) : (
-          <div className="grid gap-4 p-4 md:p-6 xl:grid-cols-2">
-            {filteredStaff.map((member) => {
+          <div className="grid items-start gap-4 p-4 md:p-5 xl:grid-cols-2">
+            {paging.items.map((member) => {
               const status = statusLabel(member)
               const schedules = activeSchedules(member)
+              const todaySchedules = schedules.filter(schedule => Number(schedule.day_of_week) === todayWeekday)
               const upcomingLeave = Array.isArray(
                 member.unavailability,
               )
@@ -1301,7 +1307,7 @@ function AdminStaff() {
                       </div>
 
                       <div className="min-w-0">
-                        <h3 className="truncate text-lg font-bold text-gray-900">
+                        <h3 className="break-words text-lg font-bold text-gray-900">
                           {member.name}
                         </h3>
 
@@ -1347,10 +1353,18 @@ function AdminStaff() {
                     </div>
                   </div>
 
-                  <div className="mt-5">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500">
-                      Qualified services
-                    </h4>
+                  <div className="mt-4 rounded-xl border border-purple-100 bg-purple-50/50 p-3">
+                    <h4 className="text-xs font-semibold text-purple-900">Today's scheduled shifts · {DAYS[todayWeekday]?.label}</h4>
+                    {todaySchedules.length ? todaySchedules.map(schedule => (
+                      <div key={schedule.schedule_id || `${schedule.shift_start}-${schedule.shift_end}`} className="mt-2 text-sm text-gray-800">
+                        <p className="font-semibold">{formatTime(schedule.shift_start)} – {formatTime(schedule.shift_end)}</p>
+                        <p className="text-xs text-gray-600">{schedule.break_start && schedule.break_end ? `Break: ${formatTime(schedule.break_start)} – ${formatTime(schedule.break_end)}` : "No break recorded"}</p>
+                      </div>
+                    )) : <p className="mt-2 text-sm text-gray-600">No scheduled shift today</p>}
+                  </div>
+
+                  <details className="mt-4 rounded-xl border border-gray-200 p-3">
+                    <summary className={disclosureClass}>Qualified services ({member.services?.length || 0})</summary>
 
                     <div className="mt-2 flex flex-wrap gap-2">
                       {member.services?.length ? (
@@ -1368,12 +1382,10 @@ function AdminStaff() {
                         </span>
                       )}
                     </div>
-                  </div>
+                  </details>
 
-                  <div className="mt-5">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500">
-                      Weekly shifts and breaks
-                    </h4>
+                  <details className="mt-3 rounded-xl border border-gray-200 p-3">
+                    <summary className={disclosureClass}>Weekly shifts and breaks ({schedules.length})</summary>
 
                     <div className="mt-2 space-y-2">
                       {schedules.length ? (
@@ -1434,7 +1446,7 @@ function AdminStaff() {
                         </p>
                       )}
                     </div>
-                  </div>
+                  </details>
 
                   <div className="mt-5">
                     <div className="flex items-center justify-between gap-3">
@@ -1521,6 +1533,7 @@ function AdminStaff() {
             })}
           </div>
         )}
+        <Pagination paging={paging} label="staff records" />
       </section>
     </div>
   )
