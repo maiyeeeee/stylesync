@@ -1450,6 +1450,9 @@ function AdminTransactions() {
         activePromoCents >= loyaltyDiscountCents
     const discountCents = emergencySale ? 0 : (promotionWins ? activePromoCents : loyaltyDiscountCents)
 
+    const emergencyPriceMismatch = Boolean(emergencySale && (!selectedItem ||
+        toCents(selectedItem.price) !== toCents(emergencySale.payload.amount) ||
+        subtotalCents !== toCents(emergencySale.payload.amount)))
     const netCents =
         subtotalCents - discountCents
 
@@ -1548,7 +1551,9 @@ function AdminTransactions() {
             ...previous,
             selectedId: id,
             quantity: "1",
-            amount: row
+            amount: emergencySale
+                ? Number(emergencySale.payload.amount).toFixed(2)
+                : row
                 ? Number(row.price).toFixed(2)
                 : "",
         }))
@@ -2693,6 +2698,8 @@ setReceipt(null)
                             <p>Same customer/service/day is only a warning, not proof. Check receipts and payment records.</p>
                         </div>}
                         <label className="block">Amount actually collected and verified (₱): <input type="number" min="0" step="0.01" value={emergencyCollected} onChange={(e) => setEmergencyCollected(e.target.value)} className="mt-1 w-full rounded-lg border border-purple-300 bg-white p-2" placeholder="Enter amount from cash/GCash receipt" /><span className="block text-xs mt-1">Must match the recorded regular-price total of {money(netCents / 100)}. If different, stop and resolve the difference before posting.</span></label>
+                        {emergencyPriceMismatch && <p role="alert" className="text-red-700">Cached price and current catalog price must match. Select the original service or ask the owner to resolve the discrepancy before posting.</p>}
+                        {emergencyCollected && toCents(emergencyCollected) !== netCents && <p role="alert" className="text-red-700">Verified payment must equal {money(netCents / 100)}. For cash, enter the net amount retained after change, not the cash tendered.</p>}
                         {emergencySale.payload?.status === "Paid" && <label className="flex items-start gap-2"><input type="checkbox" checked={emergencyPaidAcknowledged} onChange={(e) => setEmergencyPaidAcknowledged(e.target.checked)} /> <span>I verified the amount already collected and the recorded regular price. No second payment will be collected automatically.</span></label>}
                         <label className="flex items-start gap-2"><input type="checkbox" checked={emergencyConfirmed} onChange={(e) => setEmergencyConfirmed(e.target.checked)} /><span>I reviewed potential duplicates, original service and customer, regular price, loyalty status, and payment status. This is a genuine sale that has not been recorded.</span></label>
                         {emergencySale.payload?.status !== "Paid" && <label className="flex items-start gap-2"><input type="checkbox" checked={emergencyPendingPaid} onChange={(e) => setEmergencyPendingPaid(e.target.checked)} /><span>This record was originally Pending. I confirm the full verified POS amount has now been collected using the recorded payment method, and I checked the payment evidence. Otherwise leave it in Needs Review.</span></label>}
@@ -2804,6 +2811,7 @@ setReceipt(null)
                                     step="0.01"
                                     className={input}
                                     value={form.amount}
+                                    readOnly={Boolean(emergencySale)}
                                     onChange={(event) =>
                                         change(
                                             "amount",
@@ -2924,7 +2932,7 @@ setReceipt(null)
                                     (booked && !appointment) ||
                                     (booked && !navigator.onLine) ||
                                     (posTab === "emergency" && !emergencySale) ||
-                                    Boolean(emergencySale && (emergencyChecking || emergencyCheck || !emergencyConfirmed || (emergencySale.payload?.status === "Paid" ? (!emergencyPaidAcknowledged || !emergencyCollected || toCents(emergencyCollected) !== netCents) : (!emergencyPendingPaid || !emergencyCollected || toCents(emergencyCollected) !== netCents)))) ||
+                                    Boolean(emergencySale && (emergencyPriceMismatch || emergencyChecking || emergencyCheck || !emergencyConfirmed || (emergencySale.payload?.status === "Paid" ? (!emergencyPaidAcknowledged || !emergencyCollected || toCents(emergencyCollected) !== netCents) : (!emergencyPendingPaid || !emergencyCollected || toCents(emergencyCollected) !== netCents)))) ||
                                     Boolean(unresolved) ||
                                     balanceCents < 0 ||
                                     Boolean(currentWalkin && (!navigator.onLine || (!emergencySale && (quotePending || walkinQuoteError || !currentQuote ||

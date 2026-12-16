@@ -159,6 +159,29 @@ function EmergencyMode() {
 
     const [cachedAt, setCachedAt] =
         useState(null)
+    const [shellReady, setShellReady] = useState(false)
+    useEffect(() => {
+        if (!("serviceWorker" in navigator)) return
+        let active = true
+        let channel
+        function check() {
+            channel?.port1.close()
+            if (!navigator.serviceWorker.controller) return
+            channel = new MessageChannel()
+            channel.port1.onmessage = event => {
+                if (active) setShellReady(event.data?.ready === true)
+            }
+            navigator.serviceWorker.controller.postMessage("EMERGENCY_CACHE_STATUS", [channel.port2])
+        }
+        check()
+        navigator.serviceWorker.addEventListener("controllerchange", check)
+        return () => {
+            active = false
+            channel?.port1.close()
+            navigator.serviceWorker.removeEventListener("controllerchange", check)
+        }
+    }, [])
+
 
     const [operation, setOperation] =
         useState("")
@@ -980,6 +1003,11 @@ const loadSharedSales = useCallback(async () => {
                 <strong>Emergency service sales:</strong> Cached prices are provisional and do not include verified promotions or loyalty rewards. Service sales stay on this device for online POS review; they are not automatically synchronized or counted in Reports. Before recording a final checkout, verify the promotion and loyalty reward online and reconcile any amount already collected. Do not collect payment twice.
             </div>
 
+            <div role="status" className="rounded-xl border border-purple-200 bg-white p-4 text-sm">
+                <strong>{shellReady && cachedAt && !queueError && !loadingRecords ? "Offline resources ready" : "Offline preparation not yet verified"}</strong>
+                <p>Keep this page open online until resources are ready. Offline access requires an unexpired previously verified session on this device. Do not clear browser site data while records are pending.</p>
+                {!import.meta.env.PROD && <p>Use a production build (npm run build, then npm run preview) to test offline navigation.</p>}
+            </div>
             {referenceError && (
                 <p
                     role="alert"

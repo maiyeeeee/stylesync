@@ -1,41 +1,44 @@
-const CACHE_NAME = "stylesync-emergency-shell-v1"
-const SHELL_FILES = ["/", "/index.html"]
-
-self.addEventListener("install", (event) => {
-    event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_FILES)))
-    self.skipWaiting()
+// The production build replaces this marker with every emitted static asset.
+const BUILD = "__EMERGENCY_BUILD__"
+const ASSETS = /*__EMERGENCY_ASSETS__*/ []
+const CACHE_NAME = `stylesync-emergency-${BUILD}`
+const SHELL = "/index.html"
+self.addEventListener("install", event => {
+    event.waitUntil((async () => {
+        const cache = await caches.open(CACHE_NAME)
+        await cache.addAll([SHELL, ...ASSETS].map(url => new Request(url, { cache: "reload" })))
+        await self.skipWaiting()
+    })())
 })
-
-self.addEventListener("activate", (event) => {
-    event.waitUntil(
-        caches
-            .keys()
-            .then((keys) =>
-                Promise.all(
-                    keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)),
-                ),
-            ),
-    )
-    self.clients.claim()
+self.addEventListener("activate", event => {
+    // Keep previous build assets for tabs still running the previous release.
+    event.waitUntil(self.clients.claim())
 })
-
-self.addEventListener("fetch", (event) => {
+self.addEventListener("message", event => {
+    if (event.data !== "EMERGENCY_CACHE_STATUS") return
+    event.waitUntil((async () => {
+        const cache = await caches.open(CACHE_NAME)
+        const entries = await Promise.all([SHELL, ...ASSETS].map(url => cache.match(url)))
+        event.ports[0]?.postMessage({ ready: ASSETS.length > 0 && entries.every(Boolean) })
+    })())
+})
+self.addEventListener("fetch", event => {
     const request = event.request
     const url = new URL(request.url)
     if (request.method !== "GET" || url.origin !== self.location.origin) return
-    // Browser fetch/XHR calls have an empty destination. Do not replace a failed
-    // API response with index.html; only cache navigation and static app assets.
-    if (!request.destination && request.mode !== "navigate") return
-
-    event.respondWith(
-        fetch(request)
-            .then((response) => {
-                const copy = response.clone()
-                caches.open(CACHE_NAME).then((cache) => cache.put(request, copy))
-                return response
-            })
-            .catch(() =>
-                caches.match(request).then((cached) => cached || caches.match("/index.html")),
-            ),
-    )
+    if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/uploads/")) return
+    if (request.mode === "navigate") {
+        // Serve the matching build shell, not a newer HTML with uncached chunks.
+        event.respondWith((async () => {
+            const cache = await caches.open(CACHE_NAME)
+            return await cache.match(SHELL) || fetch(request)
+        })())
+    } else if (ASSETS.includes(url.pathname)) {
+        event.respondWith((async () => {
+            const cache = await caches.open(CACHE_NAME)
+            return await cache.match(url.pathname) || fetch(request)
+        })())
+    } else if (url.pathname.startsWith("/assets/")) {
+        event.respondWith((async () => await caches.match(request) || fetch(request))())
+    }
 })
