@@ -228,7 +228,7 @@ function isPublicSiteRequest(req) {
     // stylesync-payment-v1: only these token-protected booking operations are public.
     const paymentPath = req.path.replace(/\/+$/, "")
     if (
-        (["GET", "HEAD"].includes(req.method) && paymentPath === "/booking-payments/reservation") ||
+        (["GET", "HEAD"].includes(req.method) && ["/booking-payments/reservation", "/booking-payments/methods"].includes(paymentPath)) ||
         (req.method === "POST" &&
             ["/booking-payments/reserve", "/booking-payments/submit"].includes(paymentPath))
     )

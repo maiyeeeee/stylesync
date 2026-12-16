@@ -1049,9 +1049,10 @@ router.post("/", async (req, res) => {
 
         )
 
+        const validPayment = await require("../lib/paymentMethods").validPOS(promiseDb,payment)
         if (
 
-            !["Cash", "GCash"].includes(payment) &&
+            !validPayment &&
 
             !(
 
@@ -1065,7 +1066,7 @@ router.post("/", async (req, res) => {
 
             throw problem(
 
-                "Select Cash or GCash, or use Not recorded for a historical sale."
+                "Select a valid payment method, or use Not recorded for a historical sale."
 
             )
 
@@ -1203,7 +1204,7 @@ router.post("/", async (req, res) => {
 
                 body.offline_queued !== true || body.emergency_review_confirmed !== true ||
 
-                !["Cash", "GCash"].includes(payment)) {
+                !validPayment) {
 
                 throw problem("Invalid emergency reconciliation details.", 409)
 

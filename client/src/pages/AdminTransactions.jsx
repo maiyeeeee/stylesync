@@ -1,3 +1,4 @@
+import { usePayments } from "../lib/usePayments"
 
 import {
     useCallback,
@@ -583,6 +584,7 @@ function StyleSyncMultiItemCheckoutModal({ open, onClose, onSaved, services = []
     invalidateQuote();
   };
 
+  const methods = usePayments()
   const [payment, setPayment] = useState("Cash");
   const [cash, setCash] = useState("");
   const [reference, setReference] = useState("");
@@ -602,7 +604,7 @@ function StyleSyncMultiItemCheckoutModal({ open, onClose, onSaved, services = []
   const subtotalCents = lines.reduce((sum, x) => sum + moneyCents(x.price) * x.quantity, 0);
   const payableCents = quote ? moneyCents(quote.amount) : subtotalCents;
   const cashCents = moneyCents(cash || 0);
-  const canPay = Boolean(normalizeRequiredPhone(customerContact) && quote && lines.length && customer.trim() && (payment !== "Cash" || cashCents >= payableCents) && (payment !== "GCash" || reference.trim()));
+  const canPay = Boolean(normalizeRequiredPhone(customerContact) && quote && lines.length && customer.trim() && (payment !== "Cash" || cashCents >= payableCents) && (payment === "Cash" || reference.trim()));
   const invalidateQuote = () => { setQuote(null); setReviewed(false); setSaveError(""); setStep("cart"); };
   const itemsPayload = () => lines.map(x => ({ type: x.type, id: x.id, quantity: x.quantity,
     ...(x.type === 'Service' ? { staff_id: staffAssignments[x.key]?.staff_id || null, start_time: staffAssignments[x.key]?.start_time || '' } : {}) }));
@@ -659,7 +661,7 @@ function StyleSyncMultiItemCheckoutModal({ open, onClose, onSaved, services = []
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           customer: customer.trim(), customer_contact: normalizeRequiredPhone(customerContact),
-          payment, payment_reference: payment === "GCash" ? reference.trim() : undefined,
+          payment, payment_reference: payment !== "Cash" ? reference.trim() : undefined,
           payment_confirmed: true, checkout_key: checkoutKey,
           expected_total: quote.amount,
           expected_discount_amount: quote.discount_amount,
@@ -805,9 +807,9 @@ function StyleSyncMultiItemCheckoutModal({ open, onClose, onSaved, services = []
               <section className="rounded-2xl border border-purple-100 bg-white p-5 shadow-sm space-y-4">
                 <div><p className="text-xs font-bold uppercase tracking-widest text-purple-500">Step 2 · Payment</p><h3 className="mt-1 text-xl font-bold text-purple-950">Choose payment method</h3><p className="mt-1 text-sm text-slate-500">Confirm payment details before final review.</p></div>
                 <div className="grid grid-cols-2 gap-3">
-                  {["Cash", "GCash"].map(method => <button key={method} type="button" aria-pressed={payment === method} onClick={() => { setPayment(method); setReviewed(false); }} className={`rounded-xl border p-4 text-left text-sm font-semibold transition-colors ${payment === method ? "border-purple-600 bg-purple-50 text-purple-900 ring-2 ring-purple-100" : "border-slate-200 bg-white text-slate-600 hover:border-purple-200"}`}>{method === "Cash" ? "₱ " : "◈ "}{method}</button>)}
+                  {methods.map(method => <button key={method} type="button" aria-pressed={payment === method} onClick={() => { setPayment(method); setReference(""); setReviewed(false); }} className={`rounded-xl border p-4 text-left text-sm font-semibold transition-colors ${payment === method ? "border-purple-600 bg-purple-50 text-purple-900 ring-2 ring-purple-100" : "border-slate-200 bg-white text-slate-600 hover:border-purple-200"}`}>{method === "Cash" ? "₱ " : "◈ "}{method}</button>)}
                 </div>
-                {payment === "Cash" ? <label className="block text-sm font-medium text-slate-700">Cash received<input type="number" min="0" step="0.01" value={cash} onChange={e => { setCash(e.target.value); setReviewed(false); }} className="mt-2 w-full rounded-xl border border-slate-200 p-3 outline-none focus:border-purple-400" placeholder="0.00" /><span className="mt-2 block text-sm text-emerald-700">Change due: <strong>{peso(Math.max(0, (cashCents - payableCents) / 100))}</strong></span></label> : <label className="block text-sm font-medium text-slate-700">Verified GCash reference<input value={reference} onChange={e => { setReference(e.target.value); setReviewed(false); }} className="mt-2 w-full rounded-xl border border-slate-200 p-3 outline-none focus:border-purple-400" placeholder="Enter payment reference" /><span className="mt-2 block text-xs font-normal text-slate-500">Verify payment outside StyleSync before continuing.</span></label>}
+                {payment === "Cash" ? <label className="block text-sm font-medium text-slate-700">Cash received<input type="number" min="0" step="0.01" value={cash} onChange={e => { setCash(e.target.value); setReviewed(false); }} className="mt-2 w-full rounded-xl border border-slate-200 p-3 outline-none focus:border-purple-400" placeholder="0.00" /><span className="mt-2 block text-sm text-emerald-700">Change due: <strong>{peso(Math.max(0, (cashCents - payableCents) / 100))}</strong></span></label> : <label className="block text-sm font-medium text-slate-700">Verified {payment} reference<input value={reference} onChange={e => { setReference(e.target.value); setReviewed(false); }} className="mt-2 w-full rounded-xl border border-slate-200 p-3 outline-none focus:border-purple-400" placeholder="Enter payment reference" /><span className="mt-2 block text-xs font-normal text-slate-500">Verify payment outside StyleSync before continuing.</span></label>}
                 <div className="flex flex-wrap gap-3 pt-2"><button type="button" onClick={() => { setQuote(null); setStep("cart"); }} className="flex-1 rounded-xl border border-purple-200 px-4 py-3 text-sm font-semibold text-purple-800">← Edit cart</button><button type="button" disabled={!canPay} onClick={() => setStep("review")} className="flex-1 rounded-xl bg-purple-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-40">Review sale →</button></div>
               </section>
               <aside className="rounded-2xl border border-purple-100 bg-gradient-to-b from-purple-50 to-white p-5 space-y-4">
@@ -830,7 +832,7 @@ function StyleSyncMultiItemCheckoutModal({ open, onClose, onSaved, services = []
               <div className="receipt-row flex justify-between text-sm"><span>Discount</span><span>−{peso(Number(completedSale.quote.discount_amount))}</span></div>
               <div className="receipt-row receipt-total flex justify-between border-t py-3 text-lg font-extrabold text-purple-900"><span>Total Paid</span><span>{peso(Number(completedSale.quote.amount))}</span></div>
               <div className="receipt-row flex justify-between text-sm"><span>Payment</span><span>{completedSale.payment}</span></div>
-              {completedSale.payment === "Cash" ? <><div className="receipt-row flex justify-between text-sm"><span>Cash received</span><span>{peso(Number(completedSale.cash))}</span></div><div className="receipt-row flex justify-between text-sm"><span>Change</span><span>{peso(Math.max(0, Number(completedSale.cash) - Number(completedSale.quote.amount)))}</span></div></> : <p className="text-xs text-slate-600">GCash reference: {completedSale.reference}</p>}
+              {completedSale.payment === "Cash" ? <><div className="receipt-row flex justify-between text-sm"><span>Cash received</span><span>{peso(Number(completedSale.cash))}</span></div><div className="receipt-row flex justify-between text-sm"><span>Change</span><span>{peso(Math.max(0, Number(completedSale.cash) - Number(completedSale.quote.amount)))}</span></div></> : <p className="text-xs text-slate-600">{completedSale.payment} reference: {completedSale.reference}</p>}
               <p className="mt-5 text-center text-xs text-purple-800">Thank you for visiting Dahling’s Salon & Spa! 💜</p>
             </div>
             {saveError && <p role="alert" className="text-sm text-red-700">{saveError}</p>}
@@ -856,6 +858,7 @@ function StyleSyncMultiItemCheckoutModal({ open, onClose, onSaved, services = []
 }
 
 function AdminTransactions() {
+    const methods = usePayments()
     const [cartHistory, setCartHistory] = useState({})
     const [cartHistoryError, setCartHistoryError] = useState("")
     const loadCartItems = async (transactionId) => {
@@ -2455,7 +2458,7 @@ setReceipt(null)
                     ],
                     [
                         "Payment options",
-                        "Cash / GCash",
+                        methods.join(" / "),
                     ],
                 ].map(([label, value], index) => (
                     <div
@@ -2697,7 +2700,7 @@ setReceipt(null)
                             {emergencyMatches.slice(0, 8).map((row) => <p key={row.transaction_id}>#{row.transaction_id} · {row.customer} · {row.service} · ₱{row.amount} · {dateLabel(row.transaction_date)}</p>)}
                             <p>Same customer/service/day is only a warning, not proof. Check receipts and payment records.</p>
                         </div>}
-                        <label className="block">Amount actually collected and verified (₱): <input type="number" min="0" step="0.01" value={emergencyCollected} onChange={(e) => setEmergencyCollected(e.target.value)} className="mt-1 w-full rounded-lg border border-purple-300 bg-white p-2" placeholder="Enter amount from cash/GCash receipt" /><span className="block text-xs mt-1">Must match the recorded regular-price total of {money(netCents / 100)}. If different, stop and resolve the difference before posting.</span></label>
+                        <label className="block">Amount actually collected and verified (₱): <input type="number" min="0" step="0.01" value={emergencyCollected} onChange={(e) => setEmergencyCollected(e.target.value)} className="mt-1 w-full rounded-lg border border-purple-300 bg-white p-2" placeholder="Enter amount from payment receipt" /><span className="block text-xs mt-1">Must match the recorded regular-price total of {money(netCents / 100)}. If different, stop and resolve the difference before posting.</span></label>
                         {emergencyPriceMismatch && <p role="alert" className="text-red-700">Cached price and current catalog price must match. Select the original service or ask the owner to resolve the discrepancy before posting.</p>}
                         {emergencyCollected && toCents(emergencyCollected) !== netCents && <p role="alert" className="text-red-700">Verified payment must equal {money(netCents / 100)}. For cash, enter the net amount retained after change, not the cash tendered.</p>}
                         {emergencySale.payload?.status === "Paid" && <label className="flex items-start gap-2"><input type="checkbox" checked={emergencyPaidAcknowledged} onChange={(e) => setEmergencyPaidAcknowledged(e.target.checked)} /> <span>I verified the amount already collected and the recorded regular price. No second payment will be collected automatically.</span></label>}
@@ -2908,12 +2911,8 @@ setReceipt(null)
                                             )
                                         }
                                     >
-                                        <option value="Cash">
-                                            Cash
-                                        </option>
-                                        <option value="GCash">
-                                            GCash
-                                        </option>
+                                        {methods.map(m=><option key={m} value={m}>{m}</option>)}
+                                        {emergencySale && !methods.includes(form.payment) && <option value={form.payment}>{form.payment}</option>}
                                     </select>
                                 </Field>
                             )}

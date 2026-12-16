@@ -1,3 +1,4 @@
+import { usePayments } from "../lib/usePayments"
 import { useConfirm } from "../components/ConfirmModal"
 import { useCallback, useEffect, useRef, useState } from "react"
 
@@ -1823,6 +1824,7 @@ function SaleFields({
     services,
     products,
 }) {
+    const methods = usePayments()
     const [saleType, setSaleType] =
         useState("Service")
 
@@ -2079,14 +2081,7 @@ function SaleFields({
                         inputClass
                     }
                 >
-                    <option>
-                        Cash
-                    </option>
-
-                    <option>
-                        GCash
-                    </option>
-
+                    {methods.map(m=><option key={m} value={m}>{m}</option>)}
                 </select>
             </Field>
 

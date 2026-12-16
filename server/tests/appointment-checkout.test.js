@@ -42,7 +42,7 @@ function setup(appointmentContact) {
                     contact_number: appointmentContact,
                     service: "Balayage",
                     service_id: 1,
-                    status: "Approved"
+                    status: "Approved", service_status: "Completed"
                 }]];
             }
 

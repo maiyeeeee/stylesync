@@ -197,6 +197,20 @@ function formatBookingDate(value) {
 }
 
 export default function Book() {
+    const [methods,setMethods] = useState([])
+    const [methodId,chooseMethod] = useState("")
+    const [methodError,setMethodError] = useState("")
+    const chosenMethod = methods.find(m=>String(m.id)===methodId)
+    useEffect(()=>{
+        const c = new AbortController()
+        call("/booking-payments/methods",{signal:c.signal}).then(rows=>{
+            if (c.signal.aborted) return
+            setMethods(rows)
+            if (rows.length===1) chooseMethod(String(rows[0].id))
+            if (!rows.length) setMethodError("No online payment methods available. Please contact the salon.")
+        }).catch(()=>{if (!c.signal.aborted) setMethodError("Could not load payment methods. Refresh to retry.")})
+        return ()=>c.abort()
+    },[])
     const location =
         useLocation()
 
@@ -642,6 +656,11 @@ export default function Book() {
     async function reserve(
         event,
     ) {
+        if (!entry && !chosenMethod) {
+            event?.preventDefault()
+            setError("Choose a payment method before continuing.")
+            return
+        }
         event?.preventDefault()
 
         if (lock.current) {
@@ -703,7 +722,7 @@ export default function Book() {
                                 ),
                     ).join(""),
 
-                    payload: form,
+                    payload: {...form, method_id:chosenMethod.id, method_version:chosenMethod.version},
                 }
 
                 // Save the reservation key before
@@ -1182,24 +1201,9 @@ export default function Book() {
                                                 0 ? (
                                                     <>
                                                         <p className="text-sm text-gray-600">
-                                                            Scan
-                                                            or
-                                                            save
-                                                            this
-                                                            QR
-                                                            and
-                                                            pay
-                                                            the
-                                                            exact
-                                                            amount
-                                                            below.
-                                                            Submit
-                                                            your
-                                                            reference
-                                                            before
-                                                            the
-                                                            countdown
-                                                            ends.
+                                                            <strong>{reservation.payment_method} {reservation.bank_snapshot}</strong>
+                                                            <span className="block whitespace-pre-line">{reservation.instructions_snapshot}</span>
+                                                            Pay the exact amount to the account below and submit your reference before the timer ends.
                                                         </p>
 
                                                         {reservation.qr_snapshot && (
@@ -1207,7 +1211,7 @@ export default function Book() {
                                                                 src={
                                                                     reservation.qr_snapshot
                                                                 }
-                                                                alt="GCash payment QR"
+                                                                alt="Payment QR"
                                                                 className="mx-auto max-h-[520px] max-w-full rounded-xl object-contain"
                                                             />
                                                         )}
@@ -1250,7 +1254,7 @@ export default function Book() {
                                                             }
                                                             className="space-y-4"
                                                         >
-                                                            <Field label="Reference number from the completed GCash payment">
+                                                            <Field label="Reference number from the completed payment">
                                                                 <input
                                                                     className={
                                                                         input
@@ -1701,6 +1705,13 @@ export default function Book() {
                                         </div>
                                     </div>
 
+                                    <label className="block text-sm font-semibold text-purple-950">Down payment method
+                                        <select className="mt-2 w-full rounded-xl border bg-white p-3" value={methodId} disabled={busy} onChange={e=>chooseMethod(e.target.value)}>
+                                            <option value="">Choose a payment method</option>
+                                            {methods.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}
+                                        </select>
+                                        {methodError && <span role="alert">{methodError}</span>}
+                                    </label>
                                     <div className="rounded-xl bg-amber-50 p-4 text-sm leading-6 text-amber-900">
                                         <p className="font-semibold">
                                             Please check your details carefully.
@@ -1709,7 +1720,7 @@ export default function Book() {
                                         <p className="mt-1">
                                             After you continue, your selected schedule will be
                                             temporarily reserved for 15 minutes and you will be
-                                            directed to the GCash payment step. Complete the required
+                                            directed to the payment step. Complete the required
                                             20% down payment and submit your payment reference within
                                             the reservation period.
                                         </p>
@@ -2355,7 +2366,7 @@ export default function Book() {
                                         20%
                                         deposit
                                         via
-                                        GCash
+                                        your selected method
                                         and
                                         submit
                                         your

@@ -470,7 +470,7 @@ const paymentCounts = [
 
             setError(
 
-                "Check the receiving GCash account and confirm receipt first.",
+                "Check the selected receiving account and confirm receipt first.",
 
             )
 
@@ -1154,7 +1154,7 @@ const paymentCounts = [
 
                         <p className="dashboard-subtitle">
 
-                            Check each deposit against your GCash account,
+                            Check each deposit against the selected receiving account,
 
                             then decide what should happen to the appointment.
 
@@ -1256,7 +1256,7 @@ const paymentCounts = [
 
                             <p className="mt-2 text-sm text-gray-500">
 
-                                Receiving account shown to customer:{" "}
+                                {chosen.payment_method} {chosen.bank_snapshot} · Receiving account shown to customer:{" "}
 
                                 {chosen.receiving_name}
 
@@ -2329,7 +2329,7 @@ const paymentCounts = [
                                     </td>
                                     <td className="px-3 py-3 align-top">
                                         <p className="font-semibold tabular-nums text-purple-950">{peso(row.required_amount)}</p>
-                                        <p className="mt-1 max-w-[160px] break-all text-xs text-gray-600">Ref: {row.submitted_reference || "—"}</p>
+                                        <p className="mt-1 max-w-[160px] break-all text-xs text-gray-600">{row.payment_method} · Ref: {row.submitted_reference || "—"}</p>
                                     </td>
                                     <td className="px-3 py-3 align-top"><StatusBadge value={row.payment_status} /></td>
                                     <td className="px-3 py-3 align-top"><StatusBadge value={row.appointment_status} /></td>

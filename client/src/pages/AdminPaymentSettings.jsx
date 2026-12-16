@@ -3,6 +3,16 @@ import { API_URL, apiFetch } from "../lib/sessionApi"
 import { Button } from "../components/ui/button"
 const label = "block text-sm font-medium text-purple-900"
 export default function AdminPaymentSettings() {
+    const [id,choose] = useState(1)
+    return <div className="space-y-4"><div className="flex flex-wrap gap-2">
+        {["GCash","Maya","Bank Transfer","Others"].map((name,index)=>
+            <button type="button" key={name} aria-pressed={id===index+1}
+                className={id===index+1?"rounded-xl bg-purple-700 px-4 py-3 text-white":"rounded-xl border bg-white px-4 py-3 text-purple-900"}
+                onClick={()=>choose(index+1)}>{name}</button>)}
+    </div><p className="text-sm">Save before switching tabs. Fixed POS methods remain available independently of online booking.</p>
+    <Editor key={id} id={id}/></div>
+}
+function Editor({id}) {
     const [settings, setSettings] = useState(null)
     const [error, setError] = useState("")
     const [message, setMessage] = useState("")
@@ -11,7 +21,7 @@ export default function AdminPaymentSettings() {
     const lock = useRef(false)
     async function load(signal) {
         try {
-            const response = await apiFetch(`${API_URL}/booking-payments/settings`, { signal })
+            const response = await apiFetch(`${API_URL}/booking-payments/settings?id=${id}`, { signal })
             const data = await response.json()
             if (!response.ok) throw new Error(data.error || "Cannot load settings.")
             setSettings(data)
@@ -82,7 +92,7 @@ export default function AdminPaymentSettings() {
                 <p className="eyebrow">OWNER SETTINGS</p>
                 <h1>Where your deposits arrive.</h1>
                 <p className="dashboard-subtitle">
-                    The GCash account shown to customers when they reserve online.
+                    Set the receiving account for this method. New methods start disabled.
                 </p>
             </header>
             {error && (
@@ -109,9 +119,16 @@ export default function AdminPaymentSettings() {
                 >
                     <fieldset disabled={busy || reading} className="space-y-5">
                         <label className={label}>
+                            {id===4 && <span>Payment method name<input required={Boolean(settings.enabled)} className="input-field mt-2 mb-4" maxLength={40} value={settings.method_label || ""} onChange={e=>update("method_label",e.target.value)}/></span>}
+                            {id===3 && <span>Bank name<input required={Boolean(settings.enabled)} className="input-field mt-2 mb-4" maxLength={100} value={settings.bank_name || ""} onChange={e=>update("bank_name",e.target.value)}/></span>}
+                        </label>
+                        <label className={label}>Instructions
+                            <textarea className="input-field mt-2" maxLength={500} value={settings.instructions || ""} onChange={e=>update("instructions",e.target.value)}/>
+                        </label>
+                        <label className={label}>
                             Account name
                             <input
-                                required
+                                required={Boolean(settings.enabled)}
                                 maxLength={150}
                                 className="input-field mt-2"
                                 value={settings.receiving_name}
@@ -119,17 +136,17 @@ export default function AdminPaymentSettings() {
                             />
                         </label>
                         <label className={label}>
-                            GCash number
+                            {id<=2?"Mobile number":"Account number"}
                             <input
-                                required
-                                pattern="09[0-9]{9}"
+                                required={Boolean(settings.enabled)}
+                                maxLength={30} pattern={id<=2 && settings.enabled?"09[0-9]{9}":undefined}
                                 className="input-field mt-2"
                                 value={settings.receiving_number}
                                 onChange={(e) => update("receiving_number", e.target.value)}
                             />
                         </label>
                         <label className={label}>
-                            Replace QR image
+                            QR image {id<=2?"(required for wallets)":"(optional)"}
                             <input
                                 type="file"
                                 accept="image/png,image/jpeg"
@@ -140,11 +157,12 @@ export default function AdminPaymentSettings() {
                         <p className="text-xs text-gray-500">
                             PNG or JPG, up to 1 MB. Upload the actual receiving account’s QR.
                         </p>
-                        <img
+                        {settings.qr_data && <img
                             src={settings.qr_data}
-                            alt="Receiving GCash QR preview"
+                            alt="Receiving QR preview"
                             className="mx-auto max-h-96 max-w-full rounded-xl border border-purple-100 object-contain p-2"
-                        />
+                        />}
+                        {settings.qr_data && <button type="button" onClick={()=>update("qr_data","")}>Remove QR</button>}
                         <label className="flex items-center gap-3 text-sm text-gray-600">
                             <input
                                 type="checkbox"
@@ -152,7 +170,7 @@ export default function AdminPaymentSettings() {
                                 checked={Boolean(settings.enabled)}
                                 onChange={(e) => update("enabled", e.target.checked)}
                             />
-                            Accept new online payment reservations
+                            Accept new online payment reservations {id===4 && "and enable this custom option in POS"}
                         </label>
                         <p className="rounded-xl bg-purple-50 p-4 text-xs leading-relaxed text-purple-900">
                             Changes apply to new reservations. Existing reservations retain their

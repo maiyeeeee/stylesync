@@ -18,6 +18,7 @@ const {
 
 
 const pool = db.promise()
+const {methodLabel} = require("../lib/paymentMethods")
 
 
 
@@ -607,7 +608,7 @@ async function publicReservation(
 
                 d.payment_status,
 
-                d.receiving_name,
+                d.payment_method, d.bank_snapshot, d.instructions_snapshot, d.receiving_name,
 
                 d.receiving_number,
 
@@ -1397,40 +1398,16 @@ module.exports =
 
                             ) => {
 
-                                const [
-
-                                    settings,
-
-                                ] =
-
-                                    await conn.query(
-
-                                        `SELECT *
-
-                                         FROM booking_payment_settings
-
-                                         WHERE id = 1`,
-
-                                    )
-
-
-
-                                const setting =
-
-                                    settings[0]
-
-
-
-                                if (
-
-                                    !setting ||
-
-                                    !setting.enabled ||
-
-                                    !setting.qr_data
-
-                                ) {
-
+                                const methodId = Number(b.method_id ?? 1)
+                                if (![1,2,3,4].includes(methodId)) throw fail("Choose a valid payment method.")
+                                const [settings] = await conn.query(
+                                    "SELECT * FROM booking_payment_settings WHERE id = ? FOR UPDATE", [methodId])
+                                const setting = settings[0]
+                                const method = methodLabel(methodId, setting?.method_label)
+                                if (!setting?.enabled || !method || !setting.receiving_number || !setting.receiving_name ||
+                                    (methodId <= 2 && !setting.qr_data) ||
+                                    (methodId === 3 && !setting.bank_name) ||
+                                    (b.method_version != null && Number(b.method_version) !== Number(setting.version))) {
                                     throw fail(
 
                                         "Online payment reservations are currently unavailable. Please contact the salon.",
@@ -1753,7 +1730,7 @@ module.exports =
 
                                         receiving_number,
 
-                                        qr_snapshot,
+                                        qr_snapshot, payment_method, bank_snapshot, instructions_snapshot,
 
                                         expires_at
 
@@ -1763,7 +1740,7 @@ module.exports =
 
                                     (
 
-                                        ?, ?, ?, ?, ?, ?, ?,
+                                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
 
                                         DATE_ADD(
 
@@ -1821,7 +1798,7 @@ module.exports =
 
 
 
-                                        setting.qr_data,
+                                        setting.qr_data, method, setting.bank_name, setting.instructions,
 
                                     ],
 
@@ -2439,6 +2416,13 @@ module.exports =
 
          */
 
+        api.get("/booking-payments/methods", wrap(async (_req,res) => {
+            const [rows] = await pool.query("SELECT id,method_label,version FROM booking_payment_settings WHERE enabled=1 AND id BETWEEN 1 AND 4 ORDER BY id")
+            res.set("Cache-Control","no-store").json(rows.map(r=>({
+                id:r.id, label:methodLabel(Number(r.id),r.method_label), version:r.version
+            })).filter(r=>r.label))
+        }))
+
         api.get(
 
             "/booking-payments/settings",
@@ -2467,7 +2451,7 @@ module.exports =
 
                              FROM booking_payment_settings
 
-                             WHERE id = 1`,
+                             WHERE id = ? AND id BETWEEN 1 AND 4`, [Number(req.query.id || 1)],
 
                         )
 
@@ -2557,41 +2541,17 @@ module.exports =
 
 
 
-                    if (
-
-                        !name ||
-
-                        name.length >
-
-                            150 ||
-
-                        !/^09\d{9}$/.test(
-
-                            phone,
-
-                        )
-
-                    ) {
-
-                        throw fail(
-
-                            "Enter a name and valid GCash number.",
-
-                        )
-
+                    const id = Number(b.id ?? 1)
+                    const label = methodLabel(id,b.method_label)
+                    const bank = id === 3 ? String(b.bank_name || "").trim() : ""
+                    const instructions = String(b.instructions || "").trim()
+                    if (![1,2,3,4].includes(id) || ![0,1,true,false].includes(b.enabled) ||
+                        name.length>150 || phone.length>30 || bank.length>100 || instructions.length>500 ||
+                        (b.enabled && (!label || !name || !phone || (id===3 && !bank) ||
+                        (id<=2 && !/^09\d{9}$/.test(phone))))) {
+                        throw fail("Check the account, method name and bank details. Use an 11-digit mobile number for wallets.")
                     }
-
-
-
-                    const qr =
-
-                        validateQR(
-
-                            b.qr_data,
-
-                        )
-
-
+                    const qr = b.qr_data || (b.enabled && id<=2) ? validateQR(b.qr_data) : ""
 
                     const [result] =
 
@@ -2605,7 +2565,7 @@ module.exports =
 
                                 receiving_number = ?,
 
-                                qr_data = ?,
+                                qr_data = ?, method_label = ?, bank_name = ?, instructions = ?,
 
                                 enabled = ?,
 
@@ -2613,7 +2573,7 @@ module.exports =
 
                                 updated_by = ?
 
-                             WHERE id = 1
+                             WHERE id = ?
 
                                AND version = ?`,
 
@@ -2623,7 +2583,7 @@ module.exports =
 
                                 phone,
 
-                                qr,
+                                qr, label, bank, instructions,
 
 
 
@@ -2637,7 +2597,7 @@ module.exports =
 
                                 req.user
 
-                                    .user_id,
+                                    .user_id, id,
 
 
 
@@ -2735,7 +2695,7 @@ module.exports =
 
                                 d.payment_status,
 
-                                d.receiving_name,
+                                d.payment_method, d.bank_snapshot, d.instructions_snapshot, d.receiving_name,
 
                                 d.receiving_number,
 
@@ -3033,7 +2993,7 @@ module.exports =
 
                                         throw fail(
 
-                                            "Confirm receipt in the receiving GCash account first.",
+                                            "Confirm receipt in the selected receiving account first.",
 
                                         )
 

@@ -1965,11 +1965,11 @@ router.post('/', async (req, res) => {
 
 
 
-    if (!['Cash', 'GCash'].includes(body.payment)) {
+    if (!(await require("../lib/paymentMethods").validPOS(pool,body.payment))) {
 
 
 
-      throw err('Select Cash or GCash.');
+      throw err('Select a valid payment method.');
 
 
 
@@ -1985,7 +1985,7 @@ router.post('/', async (req, res) => {
 
 
 
-      body.payment === 'GCash' &&
+      body.payment !== 'Cash' &&
 
 
 
@@ -1997,7 +1997,7 @@ router.post('/', async (req, res) => {
 
 
 
-      throw err('Verified GCash reference required.');
+      throw err('Verified payment reference required.');
 
 
 

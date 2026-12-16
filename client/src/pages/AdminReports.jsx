@@ -1814,7 +1814,7 @@ function AdminReports() {
               </div>
               <div className={`${panel} p-4 md:p-5`}>
                 <h2 className="text-lg font-bold text-purple-950">Cancellation Reasons</h2>
-                <p className="mt-1 text-xs text-gray-500">Expired payment windows mean the deposit was not submitted in StyleSync before the 15-minute deadline; this does not prove no GCash transfer occurred.</p>
+                <p className="mt-1 text-xs text-gray-500">Expired payment windows mean the deposit was not submitted in StyleSync before the 15-minute deadline; this does not prove no payment transfer occurred.</p>
                 <div className="mt-4 h-60"><RankedBarChart data={report.appointmentAnalytics.cancellations} labelKey="reason" valueKey="count" formatValue={(v) => `${v} bookings`} /></div>
                 <div className="mt-4 overflow-x-auto">
                   <CollapsibleTable label="Cancellation reasons — exact figures" resetKey={`${period}:${selectedValue}:${attentionSearch}:${hideZeroStaff}:${staffSort}`}>

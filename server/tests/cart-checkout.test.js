@@ -507,3 +507,14 @@ test(
     assert.equal(h.stats().rolledBack, 0)
   }
 )
+
+for (const payment of ["Maya","Bank Transfer","GCash"]) {
+  test(payment+" requires a reference and saves the selected method", async()=>{
+    const h=harness()
+    const bad=await call(h.handler,{...payload,payment,payment_reference:" "})
+    assert.match(bad.response.error,/reference/i)
+    const result=await call(h.handler,{...payload,payment,payment_reference:"demo-364"})
+    assert.equal(result.status,201,JSON.stringify(result.response))
+    assert.ok(h.queries.some(x=>/INSERT\s+INTO\s+transactions\b/i.test(x.sql)&&x.params.includes(payment)))
+  })
+}
